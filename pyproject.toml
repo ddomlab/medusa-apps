@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "medusa-graph-editor"
+version = "0.1.0"
+description = "A Flask Blueprint for visual configuration of the MEDUSA automated chemistry platform"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.8"
+authors = [
+    {name = "MEDUSA Team"}
+]
+keywords = ["flask", "chemistry", "automation", "laboratory", "medusa"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Framework :: Flask",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Chemistry",
+]
+dependencies = [
+    "flask>=2.0.0",
+    "pyyaml>=5.0.0",
+    "requests>=2.25.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0",
+    "pytest-flask>=1.2.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/your-org/medusa-graph-editor"
+Documentation = "https://github.com/your-org/medusa-graph-editor#readme"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["medusa_graph_editor*"]
+
+[tool.setuptools.package-data]
+medusa_graph_editor = ["templates/*.html", "static/*"]

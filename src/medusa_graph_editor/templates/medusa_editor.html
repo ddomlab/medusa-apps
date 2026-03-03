@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MEDUSA Graph Editor</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    <script src="https://unpkg.com/dagre@0.8.5/dist/dagre.min.js"></script>
+    <style>
+        * { font-family: "Roboto Mono", monospace; box-sizing: border-box; }
+        body { background-color: #fdfdfd; margin: 0; color: #111; min-height: 100vh; }
+        .header { background-color: #fff; border-bottom: 3px solid #000; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; }
+        .logo { display: flex; align-items: center; gap: 0.75rem; text-decoration: none; color: inherit; }
+        .logo:hover { opacity: 0.8; }
+        .logo-icon { width: 28px; height: 28px; }
+        .logo-text { font-size: 1.4rem; font-weight: 700; letter-spacing: 2px; }
+        .header-actions { display: flex; gap: 0.75rem; align-items: center; }
+        .btn { font-family: "Roboto Mono", monospace; font-size: 0.875rem; font-weight: 700; padding: 0.6em 1.2em; border: 2px solid #000; cursor: pointer; transition: all 0.2s ease; display: inline-flex; align-items: center; gap: 0.5rem; background: #fff; color: #111; box-shadow: 3px 3px 0 #888; }
+        .btn:hover { background-color: #f0f0f0; box-shadow: 4px 4px 0 #666; }
+        .btn-primary { background-color: #000; color: #fff; }
+        .btn-primary:hover { background-color: #333; }
+        .btn-success { background-color: #28a745; color: #fff; border-color: #28a745; }
+        .btn-success:hover { background-color: #1e7e34; }
+        .btn-danger { background-color: #dc3545; color: #fff; border-color: #dc3545; }
+        .btn-danger:hover { background-color: #a71d2a; }
+        .btn-sm { padding: 0.4em 0.8em; font-size: 0.8rem; box-shadow: 2px 2px 0 #888; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .main-container { display: grid; grid-template-columns: 320px 1fr 360px; min-height: calc(100vh - 65px); }
+        .panel { background: #fff; border-right: 3px solid #000; overflow-y: auto; max-height: calc(100vh - 65px); }
+        .panel:last-child { border-right: none; border-left: 3px solid #000; }
+        .panel-header { padding: 1.25rem 1.5rem; border-bottom: 2px solid #000; position: sticky; top: 0; background: #fff; z-index: 10; }
+        .panel-title { font-size: 1rem; font-weight: 700; display: flex; align-items: center; gap: 0.5rem; }
+        .panel-content { padding: 1rem 1.5rem; }
+        .accordion-item { margin-bottom: 0.75rem; }
+        .accordion-header { background: #f8f8f8; padding: 0.875rem 1rem; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-weight: 700; border: 2px solid #000; box-shadow: 3px 3px 0 #ccc; transition: all 0.2s; }
+        .accordion-header:hover { box-shadow: 4px 4px 0 #999; }
+        .accordion-header.active { background: #000; color: #fff; }
+        .accordion-icon { transition: transform 0.2s; }
+        .accordion-header.active .accordion-icon { transform: rotate(180deg); }
+        .accordion-content { display: none; padding: 0.75rem 0; }
+        .accordion-content.active { display: block; }
+        .device-type-card { background: #fff; border: 2px solid #333; padding: 0.75rem 1rem; margin-bottom: 0.5rem; cursor: pointer; transition: all 0.2s; display: flex; justify-content: space-between; align-items: center; box-shadow: 2px 2px 0 #ccc; }
+        .device-type-card:hover { box-shadow: 3px 3px 0 #888; transform: translateX(2px); }
+        .device-type-name { font-size: 0.875rem; font-weight: 700; }
+        .device-type-badge { font-size: 0.6875rem; padding: 0.25rem 0.5rem; border: 2px solid; font-weight: 700; text-transform: uppercase; }
+        .badge-pump { border-color: #e67e22; color: #e67e22; background: rgba(230, 126, 34, 0.1); }
+        .badge-valve { border-color: #27ae60; color: #27ae60; background: rgba(39, 174, 96, 0.1); }
+        .badge-hotplate { border-color: #e74c3c; color: #e74c3c; background: rgba(231, 76, 60, 0.1); }
+        .badge-relay { border-color: #9b59b6; color: #9b59b6; background: rgba(155, 89, 182, 0.1); }
+        .badge-vessel { border-color: #3498db; color: #3498db; background: rgba(52, 152, 219, 0.1); }
+        .node-item { background: #fff; border: 2px solid #333; padding: 0.875rem 1rem; margin-bottom: 0.5rem; cursor: pointer; transition: all 0.2s; box-shadow: 2px 2px 0 #ccc; }
+        .node-item:hover { box-shadow: 3px 3px 0 #888; }
+        .node-item-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem; }
+        .node-item-name { font-weight: 700; font-size: 0.9375rem; }
+        .node-item-type { font-size: 0.75rem; color: #666; }
+        .link-item { background: #fff; border: 2px solid #333; padding: 0.75rem 1rem; margin-bottom: 0.5rem; font-size: 0.875rem; box-shadow: 2px 2px 0 #ccc; }
+        .link-item-header { display: flex; justify-content: space-between; align-items: center; }
+        .link-type-badge { font-size: 0.6875rem; padding: 0.25rem 0.5rem; font-weight: 700; border: 2px solid; }
+        .link-type-volumetric { border-color: #4682B4; color: #4682B4; background: rgba(70, 130, 180, 0.1); }
+        .link-type-gas { border-color: #666; color: #666; background: rgba(102, 102, 102, 0.1); }
+        .link-type-thermal { border-color: #DC143C; color: #DC143C; background: rgba(220, 20, 60, 0.1); }
+        .link-path { font-size: 0.8125rem; color: #555; margin-top: 0.375rem; }
+        .graph-container { background: #f5f5f5; position: relative; border-left: 3px solid #000; border-right: 3px solid #000; height: calc(100vh - 65px); overflow: hidden; }
+        .graph-wrapper { width: 100%; height: 100%; position: relative; }
+        #graph-canvas { width: 100%; height: 100%; position: absolute; top: 0; left: 0; }
+        .graph-legend { position: absolute; bottom: 1rem; left: 1rem; background: #fff; border: 2px solid #000; padding: 1rem; font-size: 0.75rem; box-shadow: 4px 4px 0 #888; max-width: 200px; }
+        .legend-title { font-weight: 700; margin-bottom: 0.5rem; color: #333; border-bottom: 1px solid #ccc; padding-bottom: 0.25rem; }
+        .legend-item { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem; }
+        .legend-dot { width: 12px; height: 12px; border: 2px solid #000; }
+        .legend-line { width: 20px; height: 4px; }
+        .form-group { margin-bottom: 1rem; }
+        .form-label { font-weight: 700; display: block; margin-bottom: 0.4em; }
+        .form-label .required { color: red; }
+        .form-input, .form-select { width: 100%; padding: 0.6em 0.75em; border: 2px solid #333; font-size: 1em; background: #fff; color: #111; box-shadow: 2px 2px 0 #ccc; font-family: "Roboto Mono", monospace; }
+        .form-input:focus, .form-select:focus { outline: none; box-shadow: 2px 2px 0 #555; border-color: #000; }
+        .form-input-group { display: flex; gap: 0.5rem; }
+        .form-input-group .form-input { flex: 1; }
+        .form-input-group .form-select { width: auto; min-width: 120px; flex-shrink: 0; }
+        .form-checkbox { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; }
+        .form-checkbox input[type="checkbox"] { width: 18px; height: 18px; accent-color: #000; }
+        .form-hint { font-size: 0.8rem; color: #666; margin-top: 0.25rem; }
+        .form-section-title { font-size: 0.8rem; font-weight: 700; color: #333; text-transform: uppercase; margin-bottom: 0.75rem; border-bottom: 2px solid #000; padding-bottom: 0.25rem; }
+        .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 1000; }
+        .modal-overlay.active { display: flex; }
+        .modal { background: #fff; border: 3px solid #000; box-shadow: 6px 6px 0 rgba(0,0,0,0.4); width: 90%; max-width: 550px; max-height: 85vh; overflow-y: auto; }
+        .modal-header { padding: 1.25rem 1.5rem; border-bottom: 2px solid #000; display: flex; justify-content: space-between; align-items: center; }
+        .modal-title { font-size: 1.125rem; font-weight: 700; }
+        .modal-close { background: none; border: none; color: #333; font-size: 1.5rem; cursor: pointer; font-weight: 700; }
+        .modal-body { padding: 1.5rem; }
+        .modal-footer { padding: 1rem 1.5rem; border-top: 2px solid #000; display: flex; justify-content: flex-end; gap: 0.75rem; background: #f8f8f8; }
+        .toast-container { position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 2000; }
+        .toast { background: #fff; border: 2px solid #000; padding: 1rem 1.25rem; margin-top: 0.5rem; display: flex; align-items: center; gap: 0.75rem; box-shadow: 4px 4px 0 #888; animation: slideIn 0.3s ease; font-weight: 700; max-width: 400px; }
+        .toast-success { border-left: 6px solid #28a745; }
+        .toast-error { border-left: 6px solid #dc3545; }
+        .toast-warning { border-left: 6px solid #ffc107; }
+        .toast-info { border-left: 6px solid #17a2b8; }
+        .toast svg { width: 20px; height: 20px; flex-shrink: 0; }
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        .empty-state { text-align: center; padding: 2rem 1.5rem; color: #666; }
+        .empty-state-text { font-size: 0.875rem; }
+        .file-input-wrapper { position: relative; display: inline-block; }
+        .file-input-wrapper input[type="file"] { position: absolute; left: 0; top: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; z-index: 10; }
+        hr { border: none; border-top: 2px solid #000; margin: 1rem 0; }
+        .port-badge { background: #333; color: #fff; padding: 0.1rem 0.4rem; font-size: 0.75rem; border-radius: 3px; }
+        .connection-detail { padding: 0.75rem; background: #f8f8f8; border: 1px solid #ddd; margin-bottom: 0.5rem; }
+        .connection-detail-item { font-size: 0.85rem; padding: 0.25rem 0; display: flex; justify-content: space-between; align-items: center; }
+        .connection-detail-item:not(:last-child) { border-bottom: 1px dashed #ccc; }
+        .port-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem; background: #fff; border: 1px solid #ddd; margin-bottom: 0.25rem; }
+        .port-row .port-num { font-weight: 700; min-width: 60px; }
+        .port-row select { flex: 1; padding: 0.3em 0.5em; border: 1px solid #999; font-family: inherit; font-size: 0.85rem; }
+        .validation-item { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.75rem; margin-bottom: 0.5rem; border: 2px solid; }
+        .validation-item svg { width: 24px; height: 24px; flex-shrink: 0; }
+        .validation-error { border-color: #dc3545; background: #fff5f5; }
+        .validation-error svg { fill: #dc3545; }
+        .validation-warning { border-color: #ffc107; background: #fffcf0; }
+        .validation-warning svg { fill: #b38600; }
+        .validation-info { border-color: #17a2b8; background: #f0fafc; }
+        .validation-info svg { fill: #17a2b8; }
+        .device-status { font-size: 0.75rem; color: #666; margin-left: 0.5rem; padding: 0.2rem 0.5rem; border: 1px solid #ccc; background: #f8f8f8; }
+        .file-browser { max-height: 400px; overflow-y: auto; border: 1px solid #ddd; }
+        .file-item { display: flex; align-items: center; justify-content: space-between; padding: 0.6rem 0.75rem; border-bottom: 1px solid #eee; cursor: pointer; transition: background 0.15s; }
+        .file-item:hover { background: #f5f5f5; }
+        .file-item:last-child { border-bottom: none; }
+        .file-item-info { display: flex; align-items: center; gap: 0.5rem; flex: 1; min-width: 0; }
+        .file-item-icon { font-size: 1.1rem; flex-shrink: 0; }
+        .file-item-name { font-size: 0.875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .file-item-actions { display: flex; gap: 0.25rem; }
+        .file-item-actions .btn { padding: 0.2rem 0.4rem; font-size: 0.7rem; }
+        .breadcrumb { display: flex; align-items: center; gap: 0.25rem; padding: 0.5rem 0; font-size: 0.8rem; flex-wrap: wrap; }
+        .breadcrumb-item { color: #0066cc; cursor: pointer; }
+        .breadcrumb-item:hover { text-decoration: underline; }
+        .breadcrumb-sep { color: #999; }
+        .breadcrumb-current { color: #333; font-weight: 700; }
+        .current-file-indicator { font-size: 0.8rem; color: #666; padding: 0.5rem; background: #f0f8ff; border: 1px solid #b8daff; margin-bottom: 0.5rem; display: flex; justify-content: space-between; align-items: center; }
+        .save-as-row { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+        .save-as-row input { flex: 1; }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <a href="{{ home_url }}" class="logo">
+            <svg class="logo-icon" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="6">
+                <circle cx="50" cy="35" r="20"/><path d="M30 55 Q20 80 15 95 M40 55 Q35 75 30 95 M50 55 L50 95 M60 55 Q65 75 70 95 M70 55 Q80 80 85 95"/>
+            </svg>
+            <span class="logo-text">MEDUSA</span>
+        </a>
+        <div class="header-actions">
+            <button class="btn" onclick="openFileBrowser()" id="browse-btn"><span>🖥️</span> Open from <span id="device-name-browse">Device</span></button>
+            <div class="file-input-wrapper"><button class="btn"><span>📂</span> Load</button><input type="file" id="load-file" accept=".json"></div>
+            <button class="btn" onclick="exportGraph()"><span>💾</span> Export</button>
+            <button class="btn" onclick="validateGraph()"><span>✓</span> Validate</button>
+            <button class="btn btn-success" id="send-btn" onclick="sendToDevice()"><span>📤</span> Send to <span id="device-name">Device</span></button>
+        </div>
+    </header>
+    <main class="main-container">
+        <aside class="panel">
+            <div class="panel-header"><h2 class="panel-title">Add Device</h2></div>
+            <div class="panel-content" id="device-palette"></div>
+        </aside>
+        <section class="graph-container">
+            <div class="graph-wrapper"><div id="graph-canvas"></div></div>
+            <div class="graph-legend" id="graph-legend">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem">
+                    <span style="font-weight:700;font-size:0.7rem">LEGEND</span>
+                    <button onclick="toggleLegend()" style="background:none;border:2px solid #000;width:20px;height:20px;cursor:pointer;font-size:0.7rem;font-weight:bold" id="legend-toggle">−</button>
+                </div>
+                <div id="legend-content">
+                    <div class="legend-title">NODES</div>
+                    <div class="legend-item"><div class="legend-dot" style="background:#e67e22"></div><span>Pump</span></div>
+                    <div class="legend-item"><div class="legend-dot" style="background:#27ae60"></div><span>Valve</span></div>
+                    <div class="legend-item"><div class="legend-dot" style="background:#e74c3c"></div><span>Hotplate</span></div>
+                    <div class="legend-item"><div class="legend-dot" style="background:#9b59b6"></div><span>Relay</span></div>
+                    <div class="legend-item"><div class="legend-dot" style="background:#3498db"></div><span>Vessel</span></div>
+                    <div class="legend-title" style="margin-top:0.75rem">EDGES</div>
+                    <div class="legend-item"><div class="legend-line" style="background:#4682B4"></div><span>Volumetric</span></div>
+                    <div class="legend-item"><div class="legend-line" style="background:#666"></div><span>Gas</span></div>
+                    <div class="legend-item"><div class="legend-line" style="background:#DC143C"></div><span>Thermal</span></div>
+                    <div class="legend-title" style="margin-top:0.75rem">SHORTCUTS</div>
+                    <div style="font-size:0.65rem;color:#666">Dbl-click: edit node<br>Click edge: details<br>Shift+click 2: connect<br>Ctrl+click 2: thermal</div>
+                    <button class="btn btn-sm" style="width:100%;margin-top:0.75rem;font-size:0.7rem" onclick="relayoutGraph()">Re-layout</button>
+                </div>
+            </div>
+        </section>
+        <aside class="panel">
+            <div class="panel-header"><h2 class="panel-title">Graph Elements</h2></div>
+            <div class="panel-content">
+                <div class="accordion-item">
+                    <div class="accordion-header active" onclick="toggleAccordion(this)"><span>Nodes (<span id="node-count">0</span>)</span><span class="accordion-icon">▼</span></div>
+                    <div class="accordion-content active" id="nodes-list"><div class="empty-state"><p class="empty-state-text">No devices yet</p></div></div>
+                </div>
+                <div class="accordion-item">
+                    <div class="accordion-header" onclick="toggleAccordion(this)"><span>Links (<span id="link-count">0</span>)</span><span class="accordion-icon">▼</span></div>
+                    <div class="accordion-content" id="links-list"><div class="empty-state"><p class="empty-state-text">No connections yet</p></div></div>
+                </div>
+                <hr>
+                <button class="btn btn-primary" style="width:100%" onclick="openLinkModal()">Add Connection</button>
+            </div>
+        </aside>
+    </main>
+    <div class="modal-overlay" id="node-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title" id="node-modal-title">Add Device</h3><button class="modal-close" onclick="closeModal('node-modal')">&times;</button></div><div class="modal-body" id="node-modal-body"></div><div class="modal-footer"><button class="btn" onclick="closeModal('node-modal')">Cancel</button><button class="btn btn-primary" onclick="saveNode()">Save</button></div></div></div>
+    <div class="modal-overlay" id="link-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title" id="link-modal-title">Add Connection</h3><button class="modal-close" onclick="closeModal('link-modal')">&times;</button></div><div class="modal-body"><div class="form-group"><label class="form-label">Type <span class="required">*</span></label><select class="form-select" id="link-type" onchange="updatePortFields()"><option value="volumetric">Volumetric</option><option value="gas">Gas</option><option value="thermal">Thermal</option></select></div><div class="form-group"><label class="form-label">Source <span class="required">*</span></label><select class="form-select" id="link-source"></select></div><div class="form-group" id="source-port-group"><label class="form-label">Source Port</label><input type="number" class="form-input" id="link-source-port" value="0" min="0"></div><div class="form-group"><label class="form-label">Target <span class="required">*</span></label><select class="form-select" id="link-target"></select></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('link-modal')">Cancel</button><button class="btn btn-primary" onclick="saveLink()">Add</button></div></div></div>
+    <div class="modal-overlay" id="batch-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title">Batch Add Vessels</h3><button class="modal-close" onclick="closeModal('batch-modal')">&times;</button></div><div class="modal-body" id="batch-modal-body"></div><div class="modal-footer"><button class="btn" onclick="closeModal('batch-modal')">Cancel</button><button class="btn btn-primary" onclick="saveBatchVessels()">Add</button></div></div></div>
+    <div class="modal-overlay" id="connection-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title" id="connection-modal-title">Connection Details</h3><button class="modal-close" onclick="closeModal('connection-modal')">&times;</button></div><div class="modal-body" id="connection-modal-body"></div><div class="modal-footer"><button class="btn" onclick="closeModal('connection-modal')">Close</button></div></div></div>
+    <div class="modal-overlay" id="ports-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title" id="ports-modal-title">Port Manager</h3><button class="modal-close" onclick="closeModal('ports-modal')">&times;</button></div><div class="modal-body" id="ports-modal-body"></div><div class="modal-footer"><button class="btn" onclick="closeModal('ports-modal')">Done</button></div></div></div>
+    <div class="modal-overlay" id="validation-modal"><div class="modal" style="max-width:600px"><div class="modal-header"><h3 class="modal-title">Validation Results</h3><button class="modal-close" onclick="closeModal('validation-modal')">&times;</button></div><div class="modal-body" id="validation-modal-body"></div><div class="modal-footer"><button class="btn btn-primary" onclick="closeModal('validation-modal')">OK</button></div></div></div>
+    <div class="modal-overlay" id="file-browser-modal">
+        <div class="modal" style="max-width:600px">
+            <div class="modal-header">
+                <h3 class="modal-title">📁 Open from Device</h3>
+                <button class="modal-close" onclick="closeModal('file-browser-modal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="current-file-info"></div>
+                <div class="breadcrumb" id="file-breadcrumb"></div>
+                <div class="file-browser" id="file-list">
+                    <div class="empty-state"><p class="empty-state-text">Loading...</p></div>
+                </div>
+                <div class="save-as-row" style="margin-top:1rem">
+                    <input type="text" class="form-input" id="save-as-filename" placeholder="filename.json">
+                    <button class="btn btn-primary" onclick="saveAsFile()">💾 Save As</button>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn" onclick="closeModal('file-browser-modal')">Close</button>
+            </div>
+        </div>
+    </div>
+    <div class="toast-container" id="toast-container"></div>
+    <script>
+        const ICONS = {
+            error: '<svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 512 512"><path d="M36.57 36.57v438.86h438.86V36.57H36.57zM0 0h512v512H0V0zm274.29 109.71v182.86h-36.57V109.71h36.57zm-45.72 219.43h54.86V384h-54.86v-54.86z"/></svg>',
+            warning: '<svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 512 512"><path d="M36.57 36.57v438.86h438.86V36.57H36.57zM0 0h512v512H0V0zm274.29 109.71v182.86h-36.57V109.71h36.57zm-45.72 219.43h54.86V384h-54.86v-54.86z"/></svg>',
+            info: '<svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 512 512"><path d="M36.57 36.57v438.86h438.86V36.57H36.57zM0 0h512v512H0V0zm182.86 365.71h54.85V256h-27.42v-36.57h64v146.28h54.86v36.57H182.86v-36.57zm45.71-246.86h54.86v54.86h-54.86v-54.86z"/></svg>',
+        };
+        let deviceDefinitions = {}, edgeTypes = {}, appConfig = {}, graphData = { nodes: [], links: [] }, editingNodeIndex = null, network = null, selectedNodes = [];
+        let currentFilePath = '', currentOpenFile = null; // File browser state
+        const categoryColors = { 'Pump': '#e67e22', 'Valve': '#27ae60', 'Hotplate': '#e74c3c', 'Relay': '#9b59b6', 'Vessel': '#3498db' };
+        const edgeColors = { 'volumetric': '#4682B4', 'gas': '#666666', 'thermal': '#DC143C' };
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            await loadDefinitions(); await loadConfig(); renderDevicePalette(); initGraph();
+            document.getElementById('load-file').addEventListener('change', handleFileLoad);
+        });
+
+        async function loadDefinitions() {
+            try {
+                const [devRes, edgeRes] = await Promise.all([fetch('api/device-definitions'), fetch('api/edge-types')]);
+                deviceDefinitions = await devRes.json(); edgeTypes = await edgeRes.json();
+            } catch (e) { showToast('Failed to load definitions', 'error'); }
+        }
+
+        async function loadConfig() {
+            try {
+                const res = await fetch('api/config');
+                appConfig = await res.json();
+                document.getElementById('device-name').textContent = appConfig.device_name || 'Device';
+                document.getElementById('device-name-browse').textContent = appConfig.device_name || 'Device';
+                if (!appConfig.device_url) {
+                    document.getElementById('send-btn').disabled = true;
+                    document.getElementById('send-btn').title = 'No device URL configured';
+                    document.getElementById('browse-btn').disabled = true;
+                    document.getElementById('browse-btn').title = 'No device URL configured';
+                }
+            } catch (e) { console.error('Failed to load config'); }
+        }
+
+        function renderDevicePalette() {
+            const palette = document.getElementById('device-palette');
+            const categories = {};
+            for (const [type, def] of Object.entries(deviceDefinitions)) {
+                if (!categories[def.category]) categories[def.category] = [];
+                categories[def.category].push({ type, ...def });
+            }
+            let html = `<div class="accordion-item"><div class="accordion-header" onclick="toggleAccordion(this)"><span>System Vessels</span><span class="accordion-icon">▼</span></div><div class="accordion-content">
+                <div class="device-type-card" onclick="addSystemVessel('Waste Vessel')" style="background:#fff5f5"><span class="device-type-name">Waste Vessel</span><span class="device-type-badge badge-vessel">REQ</span></div>
+                <div class="device-type-card" onclick="addSystemVessel('Gas Reservoir Vessel')" style="background:#f5fff5"><span class="device-type-name">Gas Reservoir</span><span class="device-type-badge badge-vessel">REQ</span></div>
+                <div class="device-type-card" onclick="addSystemVessel('Vacuum Reservoir Vessel')" style="background:#f5f5ff"><span class="device-type-name">Vacuum Reservoir</span><span class="device-type-badge badge-vessel">REQ</span></div>
+            </div></div>`;
+            for (const [category, devices] of Object.entries(categories)) {
+                html += `<div class="accordion-item"><div class="accordion-header" onclick="toggleAccordion(this)"><span>${category}s (${devices.length})</span><span class="accordion-icon">▼</span></div><div class="accordion-content">
+                    ${devices.map(d => `<div class="device-type-card" onclick="openNodeModal('${d.type}')"><span class="device-type-name">${d.type}</span><span class="device-type-badge badge-${d.category.toLowerCase()}">${d.category}</span></div>`).join('')}
+                    ${category === 'Vessel' ? '<div class="device-type-card" onclick="openBatchModal()" style="background:#f0f8ff"><span class="device-type-name">Batch Add...</span><span class="device-type-badge badge-vessel">MULTI</span></div>' : ''}
+                </div></div>`;
+            }
+            palette.innerHTML = html;
+        }
+
+        function addSystemVessel(name) {
+            if (graphData.nodes.some(n => n.name === name)) { showToast(name + ' already exists', 'warning'); return; }
+            const settings = { max_volume: name === 'Waste Vessel' ? 1000 : 1e6, current_volume: name === 'Gas Reservoir Vessel' ? 1e6 : 0, min_volume: 0, addable: name === 'Waste Vessel' || name === 'Vacuum Reservoir Vessel', removable: name === 'Gas Reservoir Vessel', content: 'empty' };
+            graphData.nodes.push({ type: 'Vessel', name, settings }); renderNodesList(); updateGraph(); showToast('Added ' + name, 'success');
+        }
+
+        function toggleAccordion(h) { h.classList.toggle('active'); h.nextElementSibling.classList.toggle('active'); }
+        function toggleLegend() { const c = document.getElementById('legend-content'), b = document.getElementById('legend-toggle'); c.style.display = c.style.display === 'none' ? 'block' : 'none'; b.textContent = c.style.display === 'none' ? '+' : '−'; }
+
+        function initGraph() {
+            const container = document.getElementById('graph-canvas');
+            network = new vis.Network(container, { nodes: [], edges: [] }, {
+                nodes: { shape: 'box', margin: 10, font: { size: 12, color: '#fff', face: 'Roboto Mono' }, borderWidth: 2, shadow: { enabled: true, size: 4, x: 2, y: 2 } },
+                edges: { width: 2, arrows: { to: { enabled: true, scaleFactor: 0.5 } }, smooth: { type: 'cubicBezier', forceDirection: 'vertical', roundness: 0.4 }, font: { size: 10, color: '#333', face: 'Roboto Mono', strokeWidth: 2, strokeColor: '#fff' } },
+                physics: { enabled: false }, interaction: { hover: true, tooltipDelay: 100 }
+            });
+            network.on('doubleClick', p => { if (p.nodes.length > 0) { const i = graphData.nodes.findIndex(n => n.name === p.nodes[0]); if (i !== -1) openNodeModal(graphData.nodes[i].type, i); } });
+            network.on('oncontext', p => { p.event.preventDefault(); if (p.nodes.length > 0) openPortsModal(p.nodes[0]); });
+            network.on('click', p => {
+                if (p.edges.length > 0 && p.nodes.length === 0) { showConnectionDetail(p.edges[0]); return; }
+                if (p.nodes.length === 1) {
+                    const node = p.nodes[0], ctrl = p.event.srcEvent.ctrlKey || p.event.srcEvent.metaKey, shift = p.event.srcEvent.shiftKey;
+                    if (ctrl || shift) {
+                        if (!selectedNodes.includes(node)) { selectedNodes.push(node); network.selectNodes(selectedNodes); }
+                        if (selectedNodes.length === 2) { ctrl ? addThermalConnection(selectedNodes[0], selectedNodes[1]) : openLinkModal(selectedNodes[0], selectedNodes[1]); selectedNodes = []; }
+                        else showToast((ctrl ? 'Ctrl' : 'Shift') + '+click another node', 'info');
+                    } else selectedNodes = [];
+                } else selectedNodes = [];
+            });
+        }
+
+        function openPortsModal(nodeName) {
+            const node = graphData.nodes.find(n => n.name === nodeName);
+            if (!node) return;
+            const def = deviceDefinitions[node.type];
+            const cat = def?.category;
+            let numPorts = node.settings?.num_valve_port || node.settings?.num_port || 0;
+            if (cat === 'Vessel' || cat === 'Relay') numPorts = 1;
+            if (cat === 'Hotplate') { showToast('Use thermal connections for hotplates', 'info'); return; }
+            const otherNodes = graphData.nodes.filter(n => n.name !== nodeName && deviceDefinitions[n.type]?.category !== 'Hotplate');
+            const options = '<option value="">-- None --</option>' + otherNodes.map(n => `<option value="${n.name}">${n.name}</option>`).join('');
+            let html = `<div class="form-section-title">Volumetric Connections from ${nodeName}</div>`;
+            if (numPorts === 0) { html += '<p style="color:#666">This device has no configurable ports.</p>'; }
+            else { for (let port = 1; port <= numPorts; port++) { const existing = graphData.links.find(l => l.type === 'volumetric' && l.source === nodeName && l.source_port === port); html += `<div class="port-row"><span class="port-num">Port ${port}</span><select onchange="updatePortConnection('${nodeName}', ${port}, this.value)">${options.replace(`value="${existing?.target}"`, `value="${existing?.target}" selected`)}</select></div>`; } }
+            const outgoing = graphData.links.filter(l => l.source === nodeName);
+            const incoming = graphData.links.filter(l => l.target === nodeName);
+            if (outgoing.length > 0 || incoming.length > 0) {
+                html += '<hr><div class="form-section-title">All Connections</div>';
+                outgoing.forEach(l => { const idx = graphData.links.indexOf(l); html += `<div class="connection-detail-item"><span>${l.type} → ${l.target}${l.source_port !== undefined ? ' [p'+l.source_port+']' : ''}</span><button class="btn btn-danger btn-sm" onclick="deleteLink(${idx}); openPortsModal('${nodeName}')">×</button></div>`; });
+                incoming.forEach(l => { const idx = graphData.links.indexOf(l); html += `<div class="connection-detail-item"><span>${l.type} ← ${l.source}${l.source_port !== undefined ? ' [p'+l.source_port+']' : ''}</span><button class="btn btn-danger btn-sm" onclick="deleteLink(${idx}); openPortsModal('${nodeName}')">×</button></div>`; });
+            }
+            document.getElementById('ports-modal-title').textContent = 'Port Manager: ' + nodeName;
+            document.getElementById('ports-modal-body').innerHTML = html;
+            document.getElementById('ports-modal').classList.add('active');
+        }
+
+        function updatePortConnection(source, port, target) {
+            graphData.links = graphData.links.filter(l => !(l.type === 'volumetric' && l.source === source && l.source_port === port));
+            if (target) graphData.links.push({ type: 'volumetric', source, target, source_port: port });
+            renderLinksList(); updateGraph();
+        }
+
+        function computeDagreLayout() {
+            const g = new dagre.graphlib.Graph(); g.setGraph({ rankdir: 'TB', nodesep: 60, ranksep: 80, marginx: 40, marginy: 40 }); g.setDefaultEdgeLabel(() => ({}));
+            const thermalGroups = {};
+            graphData.nodes.forEach(n => { if (deviceDefinitions[n.type]?.category === 'Hotplate') { thermalGroups[n.name] = graphData.links.filter(l => l.type === 'thermal' && (l.source === n.name || l.target === n.name)).map(l => l.source === n.name ? l.target : l.source); } });
+            graphData.nodes.forEach(n => g.setNode(n.name, { width: Math.max(80, n.name.length * 9 + 20), height: 36 }));
+            graphData.links.filter(l => l.type !== 'thermal').forEach(l => g.setEdge(l.source, l.target));
+            dagre.layout(g);
+            const positions = {};
+            g.nodes().forEach(id => { const node = g.node(id); if (node) positions[id] = { x: node.x, y: node.y }; });
+            Object.entries(thermalGroups).forEach(([hp, vessels]) => { if (vessels.length > 0) { const maxY = Math.max(...vessels.map(v => positions[v]?.y || 0)); vessels.forEach(v => { if (positions[v]) positions[v].y = maxY; }); const avgX = vessels.reduce((s, v) => s + (positions[v]?.x || 0), 0) / vessels.length; positions[hp] = { x: avgX, y: maxY + 80 }; } });
+            return positions;
+        }
+
+        function updateGraph() {
+            if (graphData.nodes.length === 0) { network.setData({ nodes: [], edges: [] }); return; }
+            const positions = computeDagreLayout();
+            const nodes = graphData.nodes.map(n => { const cat = deviceDefinitions[n.type]?.category || 'Other'; const pos = positions[n.name] || { x: 0, y: 0 }; return { id: n.name, label: n.name, x: pos.x, y: pos.y, color: { background: categoryColors[cat] || '#666', border: '#000' }, font: { color: '#fff' }, title: n.type + '\n' + Object.entries(n.settings || {}).map(([k,v]) => k + ': ' + v).join('\n') }; });
+            const edges = graphData.links.map((l, i) => { const isThermal = l.type === 'thermal'; return { id: 'link-' + i, from: l.source, to: l.target, color: { color: edgeColors[l.type] || '#666' }, label: l.source_port !== undefined ? 'p' + l.source_port : '', dashes: isThermal ? [5, 5] : false, arrows: isThermal ? { to: { enabled: false } } : { to: { enabled: true, scaleFactor: 0.5 } }, smooth: isThermal ? { enabled: false } : { type: 'cubicBezier', forceDirection: 'vertical', roundness: 0.4 } }; });
+            network.setData({ nodes, edges }); network.fit({ padding: 50 });
+        }
+
+        function relayoutGraph() { updateGraph(); showToast('Layout refreshed', 'info'); }
+
+        function showConnectionDetail(edgeId) {
+            const idx = parseInt(String(edgeId).replace('link-', '')); const link = graphData.links[idx]; if (!link) return;
+            let html = `<div class="connection-detail"><div style="font-weight:700;margin-bottom:0.5rem">${link.type.toUpperCase()}</div><div class="connection-detail-item"><span>Source:</span><strong>${link.source}</strong></div>${link.source_port !== undefined ? '<div class="connection-detail-item"><span>Port:</span><span class="port-badge">Port ' + link.source_port + '</span></div>' : ''}<div class="connection-detail-item"><span>Target:</span><strong>${link.target}</strong></div></div>`;
+            const related = graphData.links.filter((l, i) => l.source === link.source && l.type === link.type && i !== idx);
+            if (related.length > 0) { html += '<div class="legend-title" style="margin-top:1rem">Other ' + link.type + ' from ' + link.source + '</div>'; related.forEach(r => { html += '<div class="connection-detail-item"><span>' + (r.source_port !== undefined ? 'Port ' + r.source_port : '—') + '</span><span>→ <strong>' + r.target + '</strong></span></div>'; }); }
+            html += '<hr><button class="btn btn-danger btn-sm" style="width:100%" onclick="deleteLinkAndClose(' + idx + ')">🗑️ Delete Connection</button>';
+            document.getElementById('connection-modal-title').textContent = link.source + ' → ' + link.target;
+            document.getElementById('connection-modal-body').innerHTML = html;
+            document.getElementById('connection-modal').classList.add('active');
+        }
+
+        function deleteLinkAndClose(i) { graphData.links.splice(i, 1); closeModal('connection-modal'); renderLinksList(); updateGraph(); showToast('Deleted', 'success'); }
+
+        function addThermalConnection(source, target) {
+            if (source === target) { showToast('Cannot self-connect', 'error'); return; }
+            const srcHp = deviceDefinitions[graphData.nodes.find(n => n.name === source)?.type]?.category === 'Hotplate';
+            const tgtHp = deviceDefinitions[graphData.nodes.find(n => n.name === target)?.type]?.category === 'Hotplate';
+            if (!srcHp && !tgtHp) { showToast('Thermal needs a hotplate', 'error'); return; }
+            if (srcHp && tgtHp) { showToast('Cannot connect 2 hotplates', 'error'); return; }
+            if (graphData.links.some(l => l.type === 'thermal' && ((l.source === source && l.target === target) || (l.source === target && l.target === source)))) { showToast('Already exists', 'warning'); return; }
+            const [s, t] = srcHp ? [source, target] : [target, source];
+            graphData.links.push({ type: 'thermal', source: s, target: t }); renderLinksList(); updateGraph(); showToast('Thermal: ' + s + ' ↔ ' + t, 'success');
+        }
+
+        function openNodeModal(type, editIdx = null) {
+            editingNodeIndex = editIdx; const def = deviceDefinitions[type]; if (!def) { showToast('Unknown type', 'error'); return; }
+            const isEdit = editIdx !== null, node = isEdit ? graphData.nodes[editIdx] : null; const cat = def.category;
+            document.getElementById('node-modal-title').textContent = (isEdit ? 'Edit ' : 'Add ') + type;
+            let html = '<input type="hidden" id="node-type" value="' + type + '"><div class="form-group"><label class="form-label">Name <span class="required">*</span></label><input type="text" class="form-input" id="node-name" value="' + (node ? node.name : generateUniqueName(type)) + '"' + (isEdit ? ' readonly style="background:#eee"' : '') + '></div><hr><div class="form-section-title">Settings</div>';
+            for (const [key, setting] of Object.entries(def.settings)) {
+                const val = node?.settings?.[key] ?? setting.default, dispVal = setting.unit === 'L' ? val * 1000 : val, req = setting.required ? ' <span class="required">*</span>' : '';
+                if (setting.type === 'boolean') html += '<div class="form-group"><label class="form-checkbox"><input type="checkbox" id="setting-' + key + '"' + (val ? ' checked' : '') + '><span>' + setting.description + '</span></label></div>';
+                else if (setting.type === 'enum' && setting.options) html += '<div class="form-group"><label class="form-label">' + setting.description + req + '</label><select class="form-select" id="setting-' + key + '">' + setting.options.map(o => '<option value="' + o + '"' + (val === o ? ' selected' : '') + '>' + o + '</option>').join('') + '</select></div>';
+                else if (setting.unit && (setting.unit === 'L' || setting.unit === 'mL')) html += '<div class="form-group"><label class="form-label">' + setting.description + req + '</label><div class="form-input-group"><input type="number" class="form-input" id="setting-' + key + '" value="' + dispVal + '" step="any"><select class="form-select" id="unit-' + key + '"><option value="mL">mL</option><option value="L">L</option></select></div></div>';
+                else html += '<div class="form-group"><label class="form-label">' + setting.description + (setting.unit ? ' (' + setting.unit + ')' : '') + req + '</label><input type="' + (setting.type === 'integer' || setting.type === 'float' ? 'number' : 'text') + '" class="form-input" id="setting-' + key + '" value="' + val + '"' + (setting.type === 'float' ? ' step="any"' : '') + '></div>';
+            }
+            if (isEdit && cat !== 'Hotplate') html += '<hr><button class="btn" style="width:100%;margin-bottom:0.5rem" onclick="closeModal(\'node-modal\'); openPortsModal(\'' + node.name + '\')">🔌 Manage Ports & Connections</button>';
+            if (isEdit) html += '<button class="btn btn-danger" style="width:100%" onclick="deleteNode(' + editIdx + ')">🗑️ Delete Device</button>';
+            document.getElementById('node-modal-body').innerHTML = html; document.getElementById('node-modal').classList.add('active');
+        }
+
+        function generateUniqueName(type) { const base = type.replace(/([A-Z])/g, ' $1').trim().split(' ')[0]; let c = 1, name = base + c; while (graphData.nodes.some(n => n.name === name)) { c++; name = base + c; } return name; }
+
+        function saveNode() {
+            const type = document.getElementById('node-type').value, name = document.getElementById('node-name').value.trim(), def = deviceDefinitions[type];
+            if (!name) { showToast('Name required', 'error'); return; }
+            if (editingNodeIndex === null && graphData.nodes.some(n => n.name === name)) { showToast('Name exists', 'error'); return; }
+            const settings = {};
+            for (const [key, setting] of Object.entries(def.settings)) {
+                const input = document.getElementById('setting-' + key); let val;
+                if (setting.type === 'boolean') val = input.checked;
+                else if (setting.type === 'integer') val = parseInt(input.value) || 0;
+                else if (setting.type === 'float') { val = parseFloat(input.value) || 0; const unit = document.getElementById('unit-' + key); if (unit && setting.unit === 'L' && unit.value === 'mL') val /= 1000; }
+                else val = input.value;
+                settings[key] = val;
+            }
+            if (editingNodeIndex !== null) { graphData.nodes[editingNodeIndex] = { type, name, settings }; showToast('Updated', 'success'); }
+            else { graphData.nodes.push({ type, name, settings }); showToast('Added', 'success'); }
+            closeModal('node-modal'); renderNodesList(); updateGraph();
+        }
+
+        function deleteNode(i) { const name = graphData.nodes[i].name; graphData.links = graphData.links.filter(l => l.source !== name && l.target !== name); graphData.nodes.splice(i, 1); closeModal('node-modal'); renderNodesList(); renderLinksList(); updateGraph(); showToast('Deleted', 'success'); }
+
+        function renderNodesList() {
+            const c = document.getElementById('nodes-list'); document.getElementById('node-count').textContent = graphData.nodes.length;
+            if (graphData.nodes.length === 0) { c.innerHTML = '<div class="empty-state"><p class="empty-state-text">No devices yet</p></div>'; return; }
+            c.innerHTML = graphData.nodes.map((n, i) => '<div class="node-item" onclick="openNodeModal(\'' + n.type + '\',' + i + ')"><div class="node-item-header"><span class="node-item-name">' + n.name + '</span><span class="device-type-badge badge-' + (deviceDefinitions[n.type]?.category || 'other').toLowerCase() + '">' + (deviceDefinitions[n.type]?.category || 'Other') + '</span></div><div class="node-item-type">' + n.type + '</div></div>').join('');
+        }
+
+        function openLinkModal(src = null, tgt = null) {
+            if (graphData.nodes.length < 2) { showToast('Add 2+ devices first', 'warning'); return; }
+            const opts = graphData.nodes.map(n => '<option value="' + n.name + '">' + n.name + '</option>').join('');
+            document.getElementById('link-source').innerHTML = opts; document.getElementById('link-target').innerHTML = opts;
+            if (src) document.getElementById('link-source').value = src; if (tgt) document.getElementById('link-target').value = tgt;
+            document.getElementById('link-modal-title').textContent = src && tgt ? 'Connect ' + src + ' → ' + tgt : 'Add Connection';
+            updatePortFields(); document.getElementById('link-modal').classList.add('active');
+        }
+
+        function updatePortFields() { document.getElementById('source-port-group').style.display = edgeTypes[document.getElementById('link-type').value]?.requires_port ? 'block' : 'none'; }
+
+        function saveLink() {
+            const type = document.getElementById('link-type').value, src = document.getElementById('link-source').value, tgt = document.getElementById('link-target').value, port = parseInt(document.getElementById('link-source-port').value) || 0;
+            if (src === tgt) { showToast('Cannot self-connect', 'error'); return; }
+            const srcHp = deviceDefinitions[graphData.nodes.find(n => n.name === src)?.type]?.category === 'Hotplate';
+            const tgtHp = deviceDefinitions[graphData.nodes.find(n => n.name === tgt)?.type]?.category === 'Hotplate';
+            if (type === 'thermal') { if (!srcHp && !tgtHp) { showToast('Thermal needs hotplate', 'error'); return; } if (srcHp && tgtHp) { showToast('Cannot connect 2 hotplates', 'error'); return; } }
+            if ((srcHp || tgtHp) && type !== 'thermal') { showToast('Hotplates only thermal', 'error'); return; }
+            const link = { type, source: src, target: tgt }; if (edgeTypes[type]?.requires_port) link.source_port = port;
+            graphData.links.push(link); closeModal('link-modal'); renderLinksList(); updateGraph(); showToast('Added', 'success');
+        }
+
+        function deleteLink(i) { graphData.links.splice(i, 1); renderLinksList(); updateGraph(); }
+
+        function renderLinksList() {
+            const c = document.getElementById('links-list'); document.getElementById('link-count').textContent = graphData.links.length;
+            if (graphData.links.length === 0) { c.innerHTML = '<div class="empty-state"><p class="empty-state-text">No connections yet</p></div>'; return; }
+            c.innerHTML = graphData.links.map((l, i) => '<div class="link-item"><div class="link-item-header"><span class="link-type-badge link-type-' + l.type + '">' + l.type + '</span><button class="btn btn-danger btn-sm" onclick="deleteLink(' + i + ')">×</button></div><div class="link-path">' + l.source + (l.source_port !== undefined ? ' [p' + l.source_port + ']' : '') + ' → ' + l.target + '</div></div>').join('');
+        }
+
+        function closeModal(id) { document.getElementById(id).classList.remove('active'); editingNodeIndex = null; }
+
+        async function handleFileLoad(e) {
+            const file = e.target.files[0]; if (!file) return;
+            const fd = new FormData(); fd.append('file', file);
+            try { const res = await fetch('api/load-graph', { method: 'POST', body: fd }), data = await res.json(); if (data.error) { showToast(data.error, 'error'); return; } graphData = { nodes: data.nodes || [], links: data.links || [] }; renderNodesList(); renderLinksList(); updateGraph(); showToast('Loaded', 'success'); } catch { showToast('Load failed', 'error'); }
+            e.target.value = '';
+        }
+
+        async function exportGraph() {
+            if (graphData.nodes.length === 0) { showToast('Nothing to export', 'warning'); return; }
+            try { const res = await fetch('api/export-graph', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(graphData) }); if (!res.ok) { showToast('Export failed', 'error'); return; } const blob = await res.blob(), url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = 'graph.json'; a.click(); URL.revokeObjectURL(url); showToast('Exported', 'success'); } catch { showToast('Export failed', 'error'); }
+        }
+
+        async function sendToDevice() {
+            if (graphData.nodes.length === 0) { showToast('Nothing to send', 'warning'); return; }
+            const btn = document.getElementById('send-btn');
+            btn.disabled = true; btn.innerHTML = '<span>⏳</span> Sending...';
+            try {
+                const res = await fetch('api/send-to-device', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(graphData) });
+                const data = await res.json();
+                if (data.success) { showToast(data.message || 'Sent successfully', 'success'); }
+                else { showToast(data.error || 'Send failed', 'error'); }
+            } catch (e) { showToast('Send failed: ' + e.message, 'error'); }
+            btn.disabled = !appConfig.device_url; btn.innerHTML = '<span>📤</span> Send to <span id="device-name">' + (appConfig.device_name || 'Device') + '</span>';
+        }
+
+        async function validateGraph() {
+            const errors = [], warnings = [];
+            ['Waste Vessel', 'Gas Reservoir Vessel', 'Vacuum Reservoir Vessel'].forEach(v => { if (!graphData.nodes.some(n => n.name === v)) warnings.push('Missing required vessel: ' + v); });
+            if (!graphData.nodes.some(n => deviceDefinitions[n.type]?.category === 'Pump')) warnings.push('No pump found - liquid transfers won\'t work');
+            const portUsage = {};
+            graphData.links.filter(l => l.type !== 'thermal' && l.source_port !== undefined).forEach(l => { const key = l.source + ':' + l.source_port + ':' + l.type; if (!portUsage[key]) portUsage[key] = []; portUsage[key].push(l.target); });
+            Object.entries(portUsage).forEach(([key, targets]) => { if (targets.length > 1) { const [src, port, type] = key.split(':'); errors.push(`${src} port ${port} has multiple ${type} connections: ${targets.join(', ')}`); } });
+            const connectedNodes = new Set(); graphData.links.forEach(l => { connectedNodes.add(l.source); connectedNodes.add(l.target); });
+            graphData.nodes.forEach(n => { if (!connectedNodes.has(n.name)) warnings.push('Unconnected device: ' + n.name); });
+            const names = graphData.nodes.map(n => n.name); const dupes = names.filter((n, i) => names.indexOf(n) !== i); if (dupes.length > 0) errors.push('Duplicate names: ' + [...new Set(dupes)].join(', '));
+            graphData.links.forEach((l, i) => { const srcCat = deviceDefinitions[graphData.nodes.find(n => n.name === l.source)?.type]?.category; const tgtCat = deviceDefinitions[graphData.nodes.find(n => n.name === l.target)?.type]?.category; if (l.type === 'thermal') { if (srcCat !== 'Hotplate' && tgtCat !== 'Hotplate') errors.push(`Thermal link ${l.source}→${l.target} requires a hotplate`); } else { if (srcCat === 'Hotplate' || tgtCat === 'Hotplate') errors.push(`Hotplate can only have thermal connections`); } });
+            let html = '';
+            if (errors.length === 0 && warnings.length === 0) { html = '<div class="validation-item validation-info">' + ICONS.info + '<span>Graph is valid! No issues found.</span></div>'; }
+            else { errors.forEach(e => html += '<div class="validation-item validation-error">' + ICONS.error + '<span>' + e + '</span></div>'); warnings.forEach(w => html += '<div class="validation-item validation-warning">' + ICONS.warning + '<span>' + w + '</span></div>'); }
+            document.getElementById('validation-modal-body').innerHTML = html; document.getElementById('validation-modal').classList.add('active');
+        }
+
+        function openBatchModal() {
+            const def = deviceDefinitions['Vessel']; if (!def) return;
+            let html = '<div class="form-group"><label class="form-label">Base Name <span class="required">*</span></label><input type="text" class="form-input" id="batch-name" value="Vial"><div class="form-hint">Creates: Vial1, Vial2, Vial3...</div></div><div class="form-group"><label class="form-label">Count <span class="required">*</span></label><input type="number" class="form-input" id="batch-count" value="5" min="1" max="50"></div><hr><div class="form-section-title">Settings</div>';
+            for (const [key, setting] of Object.entries(def.settings)) { const val = setting.default, req = setting.required ? ' <span class="required">*</span>' : ''; if (setting.type === 'boolean') html += '<div class="form-group"><label class="form-checkbox"><input type="checkbox" id="batch-setting-' + key + '"' + (val ? ' checked' : '') + '><span>' + setting.description + '</span></label></div>'; else if (setting.unit && (setting.unit === 'L' || setting.unit === 'mL')) html += '<div class="form-group"><label class="form-label">' + setting.description + req + '</label><div class="form-input-group"><input type="number" class="form-input" id="batch-setting-' + key + '" value="' + (setting.unit === 'L' ? val * 1000 : val) + '" step="any"><select class="form-select" id="batch-unit-' + key + '"><option value="mL">mL</option><option value="L">L</option></select></div></div>'; else html += '<div class="form-group"><label class="form-label">' + setting.description + req + '</label><input type="' + (setting.type === 'integer' || setting.type === 'float' ? 'number' : 'text') + '" class="form-input" id="batch-setting-' + key + '" value="' + val + '"></div>'; }
+            document.getElementById('batch-modal-body').innerHTML = html; document.getElementById('batch-modal').classList.add('active');
+        }
+
+        function saveBatchVessels() {
+            const base = document.getElementById('batch-name').value.trim(), count = parseInt(document.getElementById('batch-count').value) || 1;
+            if (!base) { showToast('Name required', 'error'); return; } if (count < 1 || count > 50) { showToast('Count 1-50', 'error'); return; }
+            const def = deviceDefinitions['Vessel'], settings = {};
+            for (const [key, setting] of Object.entries(def.settings)) { const input = document.getElementById('batch-setting-' + key); let val; if (setting.type === 'boolean') val = input.checked; else if (setting.type === 'integer') val = parseInt(input.value) || 0; else if (setting.type === 'float') { val = parseFloat(input.value) || 0; const unit = document.getElementById('batch-unit-' + key); if (unit && setting.unit === 'L' && unit.value === 'mL') val /= 1000; } else val = input.value; settings[key] = val; }
+            let added = 0; for (let i = 1; added < count && i <= count + 100; i++) { const name = base + i; if (!graphData.nodes.some(n => n.name === name)) { graphData.nodes.push({ type: 'Vessel', name, settings: { ...settings } }); added++; } }
+            closeModal('batch-modal'); renderNodesList(); updateGraph(); showToast('Added ' + added + ' vessels', 'success');
+        }
+
+        // ===== FILE BROWSER FUNCTIONS =====
+        
+        async function openFileBrowser() {
+            document.getElementById('file-browser-modal').classList.add('active');
+            currentFilePath = '';
+            updateCurrentFileInfo();
+            await loadFileList('');
+        }
+
+        function updateCurrentFileInfo() {
+            const container = document.getElementById('current-file-info');
+            if (currentOpenFile) {
+                container.innerHTML = `<div class="current-file-indicator">
+                    <span>📄 Editing: <strong>${currentOpenFile}</strong></span>
+                    <button class="btn btn-sm" onclick="saveToCurrentFile()">💾 Save</button>
+                </div>`;
+                document.getElementById('save-as-filename').value = currentOpenFile.split('/').pop();
+            } else {
+                container.innerHTML = '';
+            }
+        }
+
+        async function loadFileList(path) {
+            const listEl = document.getElementById('file-list');
+            listEl.innerHTML = '<div class="empty-state"><p class="empty-state-text">Loading...</p></div>';
+            
+            try {
+                const res = await fetch('api/files/list' + (path ? '?path=' + encodeURIComponent(path) : ''));
+                const data = await res.json();
+                
+                if (data.error) {
+                    listEl.innerHTML = `<div class="empty-state"><p class="empty-state-text" style="color:#dc3545">${data.error}</p></div>`;
+                    return;
+                }
+                
+                currentFilePath = path;
+                renderBreadcrumb(path);
+                renderFileList(data.files || data);
+            } catch (e) {
+                listEl.innerHTML = `<div class="empty-state"><p class="empty-state-text" style="color:#dc3545">Failed to load files: ${e.message}</p></div>`;
+            }
+        }
+
+        function renderBreadcrumb(path) {
+            const bc = document.getElementById('file-breadcrumb');
+            const parts = path ? path.split('/').filter(p => p) : [];
+            let html = `<span class="breadcrumb-item" onclick="loadFileList('')">📁 Root</span>`;
+            
+            let accumulated = '';
+            parts.forEach((part, i) => {
+                accumulated += (accumulated ? '/' : '') + part;
+                const isLast = i === parts.length - 1;
+                html += `<span class="breadcrumb-sep">/</span>`;
+                if (isLast) {
+                    html += `<span class="breadcrumb-current">${part}</span>`;
+                } else {
+                    html += `<span class="breadcrumb-item" onclick="loadFileList('${accumulated}')">${part}</span>`;
+                }
+            });
+            
+            bc.innerHTML = html;
+        }
+
+        function renderFileList(files) {
+            const listEl = document.getElementById('file-list');
+            
+            if (!files || files.length === 0) {
+                listEl.innerHTML = '<div class="empty-state"><p class="empty-state-text">No files found</p></div>';
+                return;
+            }
+            
+            // Sort: folders first, then files
+            files.sort((a, b) => {
+                if (a.type === 'directory' && b.type !== 'directory') return -1;
+                if (a.type !== 'directory' && b.type === 'directory') return 1;
+                return a.name.localeCompare(b.name);
+            });
+            
+            let html = '';
+            files.forEach(f => {
+                const isDir = f.type === 'directory';
+                const icon = isDir ? '📁' : '📄';
+                const fullPath = currentFilePath ? currentFilePath + '/' + f.name : f.name;
+                
+                html += `<div class="file-item">
+                    <div class="file-item-info" onclick="${isDir ? `loadFileList('${fullPath}')` : `openFile('${fullPath}')`}">
+                        <span class="file-item-icon">${icon}</span>
+                        <span class="file-item-name">${f.name}</span>
+                    </div>
+                    <div class="file-item-actions">
+                        ${!isDir ? `<button class="btn btn-sm" onclick="event.stopPropagation(); openFile('${fullPath}')">Edit</button>` : ''}
+                        <button class="btn btn-danger btn-sm" onclick="event.stopPropagation(); confirmDelete('${fullPath}', ${isDir})">🗑️</button>
+                    </div>
+                </div>`;
+            });
+            
+            listEl.innerHTML = html;
+        }
+
+        async function openFile(filename) {
+            try {
+                showToast('Loading ' + filename.split('/').pop() + '...', 'info');
+                const res = await fetch('api/files/get?filename=' + encodeURIComponent(filename));
+                const data = await res.json();
+                
+                if (data.error) {
+                    showToast(data.error, 'error');
+                    return;
+                }
+                
+                // data should contain the graph content
+                const content = data.content || data;
+                graphData = { nodes: content.nodes || [], links: content.links || [] };
+                currentOpenFile = filename;
+                
+                renderNodesList();
+                renderLinksList();
+                updateGraph();
+                updateCurrentFileInfo();
+                closeModal('file-browser-modal');
+                showToast('Opened ' + filename.split('/').pop(), 'success');
+            } catch (e) {
+                showToast('Failed to open file: ' + e.message, 'error');
+            }
+        }
+
+        async function confirmDelete(filename, isDir) {
+            const type = isDir ? 'folder' : 'file';
+            if (!confirm(`Delete ${type} "${filename.split('/').pop()}"?\n\nThis cannot be undone.`)) return;
+            
+            try {
+                const res = await fetch('api/files/delete', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ filename })
+                });
+                const data = await res.json();
+                
+                if (data.error) {
+                    showToast(data.error, 'error');
+                } else {
+                    showToast('Deleted ' + filename.split('/').pop(), 'success');
+                    if (currentOpenFile === filename) currentOpenFile = null;
+                    updateCurrentFileInfo();
+                    loadFileList(currentFilePath);
+                }
+            } catch (e) {
+                showToast('Delete failed: ' + e.message, 'error');
+            }
+        }
+
+        async function saveToCurrentFile() {
+            if (!currentOpenFile) {
+                showToast('No file open', 'warning');
+                return;
+            }
+            await saveFileAs(currentOpenFile);
+        }
+
+        async function saveAsFile() {
+            let filename = document.getElementById('save-as-filename').value.trim();
+            if (!filename) {
+                showToast('Enter a filename', 'warning');
+                return;
+            }
+            if (!filename.endsWith('.json')) filename += '.json';
+            
+            const fullPath = currentFilePath ? currentFilePath + '/' + filename : filename;
+            await saveFileAs(fullPath);
+        }
+
+        async function saveFileAs(filename) {
+            if (graphData.nodes.length === 0) {
+                showToast('Nothing to save', 'warning');
+                return;
+            }
+            
+            try {
+                const res = await fetch('api/files/save', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        filename,
+                        content: { nodes: graphData.nodes, links: graphData.links }
+                    })
+                });
+                const data = await res.json();
+                
+                if (data.error) {
+                    showToast(data.error, 'error');
+                } else {
+                    currentOpenFile = filename;
+                    updateCurrentFileInfo();
+                    showToast('Saved to ' + filename.split('/').pop(), 'success');
+                    loadFileList(currentFilePath);
+                }
+            } catch (e) {
+                showToast('Save failed: ' + e.message, 'error');
+            }
+        }
+
+        function showToast(msg, type = 'info') { const c = document.getElementById('toast-container'), t = document.createElement('div'); t.className = 'toast toast-' + type; const icon = type === 'error' ? ICONS.error : type === 'warning' ? ICONS.warning : ICONS.info; t.innerHTML = icon + '<span>' + msg + '</span>'; c.appendChild(t); setTimeout(() => { t.style.animation = 'slideIn 0.3s ease reverse'; setTimeout(() => t.remove(), 300); }, 4000); }
+    </script>
+</body>
+</html>
