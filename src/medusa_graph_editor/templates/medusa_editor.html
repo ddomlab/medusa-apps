@@ -146,11 +146,10 @@
             <span class="logo-text">MEDUSA</span>
         </a>
         <div class="header-actions">
-            <button class="btn" onclick="openFileBrowser()" id="browse-btn"><span>🖥️</span> Open from <span id="device-name-browse">Device</span></button>
+            <button class="btn btn-success" onclick="openFileBrowser()" id="device-btn"><span>🖥️</span> Open from / Send to <span id="device-name">Device</span></button>
             <div class="file-input-wrapper"><button class="btn"><span>📂</span> Load</button><input type="file" id="load-file" accept=".json"></div>
             <button class="btn" onclick="exportGraph()"><span>💾</span> Export</button>
             <button class="btn" onclick="validateGraph()"><span>✓</span> Validate</button>
-            <button class="btn btn-success" id="send-btn" onclick="sendToDevice()"><span>📤</span> Send to <span id="device-name">Device</span></button>
         </div>
     </header>
     <main class="main-container">
@@ -177,7 +176,7 @@
                     <div class="legend-item"><div class="legend-line" style="background:#666"></div><span>Gas</span></div>
                     <div class="legend-item"><div class="legend-line" style="background:#DC143C"></div><span>Thermal</span></div>
                     <div class="legend-title" style="margin-top:0.75rem">SHORTCUTS</div>
-                    <div style="font-size:0.65rem;color:#666">Dbl-click: edit node<br>Click edge: details<br>Shift+click 2: connect<br>Ctrl+click 2: thermal</div>
+                    <div style="font-size:0.65rem;color:#666">Dbl-click: edit node<br>Click edge: details<br>Shift+click 2: connect<br>Ctrl+click 2: thermal<br>Ctrl+S: save</div>
                     <button class="btn btn-sm" style="width:100%;margin-top:0.75rem;font-size:0.7rem" onclick="relayoutGraph()">Re-layout</button>
                 </div>
             </div>
@@ -207,7 +206,7 @@
     <div class="modal-overlay" id="file-browser-modal">
         <div class="modal" style="max-width:600px">
             <div class="modal-header">
-                <h3 class="modal-title">📁 Open from Device</h3>
+                <h3 class="modal-title">📁 Open from / Send to Device</h3>
                 <button class="modal-close" onclick="closeModal('file-browser-modal')">&times;</button>
             </div>
             <div class="modal-body">
@@ -237,34 +236,53 @@
         let currentFilePath = '', currentOpenFile = null; // File browser state
         const categoryColors = { 'Pump': '#e67e22', 'Valve': '#27ae60', 'Hotplate': '#e74c3c', 'Relay': '#9b59b6', 'Vessel': '#3498db' };
         const edgeColors = { 'volumetric': '#4682B4', 'gas': '#666666', 'thermal': '#DC143C' };
-
         document.addEventListener('DOMContentLoaded', async () => {
             await loadDefinitions(); await loadConfig(); renderDevicePalette(); initGraph();
             document.getElementById('load-file').addEventListener('change', handleFileLoad);
+            // Add keyboard shortcut for Ctrl+S
+            document.addEventListener('keydown', handleKeyboardShortcut);
         });
-
+        
+        function handleKeyboardShortcut(e) {
+            // Ctrl+S or Cmd+S
+            if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+                e.preventDefault();
+                handleCtrlS();
+            }
+        }
+        
+        function handleCtrlS() {
+            if (graphData.nodes.length === 0) {
+                showToast('Nothing to save', 'warning');
+                return;
+            }
+            
+            // If editing an existing file, save to it
+            if (currentOpenFile) {
+                saveToCurrentFile();
+            } else {
+                // New file - open the file browser dialog
+                openFileBrowser();
+            }
+        }
+        
         async function loadDefinitions() {
             try {
                 const [devRes, edgeRes] = await Promise.all([fetch('api/device-definitions'), fetch('api/edge-types')]);
                 deviceDefinitions = await devRes.json(); edgeTypes = await edgeRes.json();
             } catch (e) { showToast('Failed to load definitions', 'error'); }
         }
-
         async function loadConfig() {
             try {
                 const res = await fetch('api/config');
                 appConfig = await res.json();
                 document.getElementById('device-name').textContent = appConfig.device_name || 'Device';
-                document.getElementById('device-name-browse').textContent = appConfig.device_name || 'Device';
                 if (!appConfig.device_url) {
-                    document.getElementById('send-btn').disabled = true;
-                    document.getElementById('send-btn').title = 'No device URL configured';
-                    document.getElementById('browse-btn').disabled = true;
-                    document.getElementById('browse-btn').title = 'No device URL configured';
+                    document.getElementById('device-btn').disabled = true;
+                    document.getElementById('device-btn').title = 'No device URL configured';
                 }
             } catch (e) { console.error('Failed to load config'); }
         }
-
         function renderDevicePalette() {
             const palette = document.getElementById('device-palette');
             const categories = {};
@@ -285,16 +303,13 @@
             }
             palette.innerHTML = html;
         }
-
         function addSystemVessel(name) {
             if (graphData.nodes.some(n => n.name === name)) { showToast(name + ' already exists', 'warning'); return; }
             const settings = { max_volume: name === 'Waste Vessel' ? 1000 : 1e6, current_volume: name === 'Gas Reservoir Vessel' ? 1e6 : 0, min_volume: 0, addable: name === 'Waste Vessel' || name === 'Vacuum Reservoir Vessel', removable: name === 'Gas Reservoir Vessel', content: 'empty' };
             graphData.nodes.push({ type: 'Vessel', name, settings }); renderNodesList(); updateGraph(); showToast('Added ' + name, 'success');
         }
-
         function toggleAccordion(h) { h.classList.toggle('active'); h.nextElementSibling.classList.toggle('active'); }
         function toggleLegend() { const c = document.getElementById('legend-content'), b = document.getElementById('legend-toggle'); c.style.display = c.style.display === 'none' ? 'block' : 'none'; b.textContent = c.style.display === 'none' ? '+' : '−'; }
-
         function initGraph() {
             const container = document.getElementById('graph-canvas');
             network = new vis.Network(container, { nodes: [], edges: [] }, {
@@ -316,7 +331,6 @@
                 } else selectedNodes = [];
             });
         }
-
         function openPortsModal(nodeName) {
             const node = graphData.nodes.find(n => n.name === nodeName);
             if (!node) return;
@@ -341,13 +355,11 @@
             document.getElementById('ports-modal-body').innerHTML = html;
             document.getElementById('ports-modal').classList.add('active');
         }
-
         function updatePortConnection(source, port, target) {
             graphData.links = graphData.links.filter(l => !(l.type === 'volumetric' && l.source === source && l.source_port === port));
             if (target) graphData.links.push({ type: 'volumetric', source, target, source_port: port });
             renderLinksList(); updateGraph();
         }
-
         function computeDagreLayout() {
             const g = new dagre.graphlib.Graph(); g.setGraph({ rankdir: 'TB', nodesep: 60, ranksep: 80, marginx: 40, marginy: 40 }); g.setDefaultEdgeLabel(() => ({}));
             const thermalGroups = {};
@@ -360,7 +372,6 @@
             Object.entries(thermalGroups).forEach(([hp, vessels]) => { if (vessels.length > 0) { const maxY = Math.max(...vessels.map(v => positions[v]?.y || 0)); vessels.forEach(v => { if (positions[v]) positions[v].y = maxY; }); const avgX = vessels.reduce((s, v) => s + (positions[v]?.x || 0), 0) / vessels.length; positions[hp] = { x: avgX, y: maxY + 80 }; } });
             return positions;
         }
-
         function updateGraph() {
             if (graphData.nodes.length === 0) { network.setData({ nodes: [], edges: [] }); return; }
             const positions = computeDagreLayout();
@@ -368,9 +379,7 @@
             const edges = graphData.links.map((l, i) => { const isThermal = l.type === 'thermal'; return { id: 'link-' + i, from: l.source, to: l.target, color: { color: edgeColors[l.type] || '#666' }, label: l.source_port !== undefined ? 'p' + l.source_port : '', dashes: isThermal ? [5, 5] : false, arrows: isThermal ? { to: { enabled: false } } : { to: { enabled: true, scaleFactor: 0.5 } }, smooth: isThermal ? { enabled: false } : { type: 'cubicBezier', forceDirection: 'vertical', roundness: 0.4 } }; });
             network.setData({ nodes, edges }); network.fit({ padding: 50 });
         }
-
         function relayoutGraph() { updateGraph(); showToast('Layout refreshed', 'info'); }
-
         function showConnectionDetail(edgeId) {
             const idx = parseInt(String(edgeId).replace('link-', '')); const link = graphData.links[idx]; if (!link) return;
             let html = `<div class="connection-detail"><div style="font-weight:700;margin-bottom:0.5rem">${link.type.toUpperCase()}</div><div class="connection-detail-item"><span>Source:</span><strong>${link.source}</strong></div>${link.source_port !== undefined ? '<div class="connection-detail-item"><span>Port:</span><span class="port-badge">Port ' + link.source_port + '</span></div>' : ''}<div class="connection-detail-item"><span>Target:</span><strong>${link.target}</strong></div></div>`;
@@ -381,9 +390,7 @@
             document.getElementById('connection-modal-body').innerHTML = html;
             document.getElementById('connection-modal').classList.add('active');
         }
-
         function deleteLinkAndClose(i) { graphData.links.splice(i, 1); closeModal('connection-modal'); renderLinksList(); updateGraph(); showToast('Deleted', 'success'); }
-
         function addThermalConnection(source, target) {
             if (source === target) { showToast('Cannot self-connect', 'error'); return; }
             const srcHp = deviceDefinitions[graphData.nodes.find(n => n.name === source)?.type]?.category === 'Hotplate';
@@ -394,7 +401,6 @@
             const [s, t] = srcHp ? [source, target] : [target, source];
             graphData.links.push({ type: 'thermal', source: s, target: t }); renderLinksList(); updateGraph(); showToast('Thermal: ' + s + ' ↔ ' + t, 'success');
         }
-
         function openNodeModal(type, editIdx = null) {
             editingNodeIndex = editIdx; const def = deviceDefinitions[type]; if (!def) { showToast('Unknown type', 'error'); return; }
             const isEdit = editIdx !== null, node = isEdit ? graphData.nodes[editIdx] : null; const cat = def.category;
@@ -411,9 +417,7 @@
             if (isEdit) html += '<button class="btn btn-danger" style="width:100%" onclick="deleteNode(' + editIdx + ')">🗑️ Delete Device</button>';
             document.getElementById('node-modal-body').innerHTML = html; document.getElementById('node-modal').classList.add('active');
         }
-
         function generateUniqueName(type) { const base = type.replace(/([A-Z])/g, ' $1').trim().split(' ')[0]; let c = 1, name = base + c; while (graphData.nodes.some(n => n.name === name)) { c++; name = base + c; } return name; }
-
         function saveNode() {
             const type = document.getElementById('node-type').value, name = document.getElementById('node-name').value.trim(), def = deviceDefinitions[type];
             if (!name) { showToast('Name required', 'error'); return; }
@@ -431,15 +435,12 @@
             else { graphData.nodes.push({ type, name, settings }); showToast('Added', 'success'); }
             closeModal('node-modal'); renderNodesList(); updateGraph();
         }
-
         function deleteNode(i) { const name = graphData.nodes[i].name; graphData.links = graphData.links.filter(l => l.source !== name && l.target !== name); graphData.nodes.splice(i, 1); closeModal('node-modal'); renderNodesList(); renderLinksList(); updateGraph(); showToast('Deleted', 'success'); }
-
         function renderNodesList() {
             const c = document.getElementById('nodes-list'); document.getElementById('node-count').textContent = graphData.nodes.length;
             if (graphData.nodes.length === 0) { c.innerHTML = '<div class="empty-state"><p class="empty-state-text">No devices yet</p></div>'; return; }
             c.innerHTML = graphData.nodes.map((n, i) => '<div class="node-item" onclick="openNodeModal(\'' + n.type + '\',' + i + ')"><div class="node-item-header"><span class="node-item-name">' + n.name + '</span><span class="device-type-badge badge-' + (deviceDefinitions[n.type]?.category || 'other').toLowerCase() + '">' + (deviceDefinitions[n.type]?.category || 'Other') + '</span></div><div class="node-item-type">' + n.type + '</div></div>').join('');
         }
-
         function openLinkModal(src = null, tgt = null) {
             if (graphData.nodes.length < 2) { showToast('Add 2+ devices first', 'warning'); return; }
             const opts = graphData.nodes.map(n => '<option value="' + n.name + '">' + n.name + '</option>').join('');
@@ -448,9 +449,7 @@
             document.getElementById('link-modal-title').textContent = src && tgt ? 'Connect ' + src + ' → ' + tgt : 'Add Connection';
             updatePortFields(); document.getElementById('link-modal').classList.add('active');
         }
-
         function updatePortFields() { document.getElementById('source-port-group').style.display = edgeTypes[document.getElementById('link-type').value]?.requires_port ? 'block' : 'none'; }
-
         function saveLink() {
             const type = document.getElementById('link-type').value, src = document.getElementById('link-source').value, tgt = document.getElementById('link-target').value, port = parseInt(document.getElementById('link-source-port').value) || 0;
             if (src === tgt) { showToast('Cannot self-connect', 'error'); return; }
@@ -461,42 +460,23 @@
             const link = { type, source: src, target: tgt }; if (edgeTypes[type]?.requires_port) link.source_port = port;
             graphData.links.push(link); closeModal('link-modal'); renderLinksList(); updateGraph(); showToast('Added', 'success');
         }
-
         function deleteLink(i) { graphData.links.splice(i, 1); renderLinksList(); updateGraph(); }
-
         function renderLinksList() {
             const c = document.getElementById('links-list'); document.getElementById('link-count').textContent = graphData.links.length;
             if (graphData.links.length === 0) { c.innerHTML = '<div class="empty-state"><p class="empty-state-text">No connections yet</p></div>'; return; }
             c.innerHTML = graphData.links.map((l, i) => '<div class="link-item"><div class="link-item-header"><span class="link-type-badge link-type-' + l.type + '">' + l.type + '</span><button class="btn btn-danger btn-sm" onclick="deleteLink(' + i + ')">×</button></div><div class="link-path">' + l.source + (l.source_port !== undefined ? ' [p' + l.source_port + ']' : '') + ' → ' + l.target + '</div></div>').join('');
         }
-
         function closeModal(id) { document.getElementById(id).classList.remove('active'); editingNodeIndex = null; }
-
         async function handleFileLoad(e) {
             const file = e.target.files[0]; if (!file) return;
             const fd = new FormData(); fd.append('file', file);
-            try { const res = await fetch('api/load-graph', { method: 'POST', body: fd }), data = await res.json(); if (data.error) { showToast(data.error, 'error'); return; } graphData = { nodes: data.nodes || [], links: data.links || [] }; renderNodesList(); renderLinksList(); updateGraph(); showToast('Loaded', 'success'); } catch { showToast('Load failed', 'error'); }
+            try { const res = await fetch('api/load-graph', { method: 'POST', body: fd }), data = await res.json(); if (data.error) { showToast(data.error, 'error'); return; } graphData = { nodes: data.nodes || [], links: data.links || [] }; currentOpenFile = null; renderNodesList(); renderLinksList(); updateGraph(); showToast('Loaded', 'success'); } catch { showToast('Load failed', 'error'); }
             e.target.value = '';
         }
-
         async function exportGraph() {
             if (graphData.nodes.length === 0) { showToast('Nothing to export', 'warning'); return; }
             try { const res = await fetch('api/export-graph', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(graphData) }); if (!res.ok) { showToast('Export failed', 'error'); return; } const blob = await res.blob(), url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = 'graph.json'; a.click(); URL.revokeObjectURL(url); showToast('Exported', 'success'); } catch { showToast('Export failed', 'error'); }
         }
-
-        async function sendToDevice() {
-            if (graphData.nodes.length === 0) { showToast('Nothing to send', 'warning'); return; }
-            const btn = document.getElementById('send-btn');
-            btn.disabled = true; btn.innerHTML = '<span>⏳</span> Sending...';
-            try {
-                const res = await fetch('api/send-to-device', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(graphData) });
-                const data = await res.json();
-                if (data.success) { showToast(data.message || 'Sent successfully', 'success'); }
-                else { showToast(data.error || 'Send failed', 'error'); }
-            } catch (e) { showToast('Send failed: ' + e.message, 'error'); }
-            btn.disabled = !appConfig.device_url; btn.innerHTML = '<span>📤</span> Send to <span id="device-name">' + (appConfig.device_name || 'Device') + '</span>';
-        }
-
         async function validateGraph() {
             const errors = [], warnings = [];
             ['Waste Vessel', 'Gas Reservoir Vessel', 'Vacuum Reservoir Vessel'].forEach(v => { if (!graphData.nodes.some(n => n.name === v)) warnings.push('Missing required vessel: ' + v); });
@@ -513,14 +493,12 @@
             else { errors.forEach(e => html += '<div class="validation-item validation-error">' + ICONS.error + '<span>' + e + '</span></div>'); warnings.forEach(w => html += '<div class="validation-item validation-warning">' + ICONS.warning + '<span>' + w + '</span></div>'); }
             document.getElementById('validation-modal-body').innerHTML = html; document.getElementById('validation-modal').classList.add('active');
         }
-
         function openBatchModal() {
             const def = deviceDefinitions['Vessel']; if (!def) return;
             let html = '<div class="form-group"><label class="form-label">Base Name <span class="required">*</span></label><input type="text" class="form-input" id="batch-name" value="Vial"><div class="form-hint">Creates: Vial1, Vial2, Vial3...</div></div><div class="form-group"><label class="form-label">Count <span class="required">*</span></label><input type="number" class="form-input" id="batch-count" value="5" min="1" max="50"></div><hr><div class="form-section-title">Settings</div>';
             for (const [key, setting] of Object.entries(def.settings)) { const val = setting.default, req = setting.required ? ' <span class="required">*</span>' : ''; if (setting.type === 'boolean') html += '<div class="form-group"><label class="form-checkbox"><input type="checkbox" id="batch-setting-' + key + '"' + (val ? ' checked' : '') + '><span>' + setting.description + '</span></label></div>'; else if (setting.unit && (setting.unit === 'L' || setting.unit === 'mL')) html += '<div class="form-group"><label class="form-label">' + setting.description + req + '</label><div class="form-input-group"><input type="number" class="form-input" id="batch-setting-' + key + '" value="' + (setting.unit === 'L' ? val * 1000 : val) + '" step="any"><select class="form-select" id="batch-unit-' + key + '"><option value="mL">mL</option><option value="L">L</option></select></div></div>'; else html += '<div class="form-group"><label class="form-label">' + setting.description + req + '</label><input type="' + (setting.type === 'integer' || setting.type === 'float' ? 'number' : 'text') + '" class="form-input" id="batch-setting-' + key + '" value="' + val + '"></div>'; }
             document.getElementById('batch-modal-body').innerHTML = html; document.getElementById('batch-modal').classList.add('active');
         }
-
         function saveBatchVessels() {
             const base = document.getElementById('batch-name').value.trim(), count = parseInt(document.getElementById('batch-count').value) || 1;
             if (!base) { showToast('Name required', 'error'); return; } if (count < 1 || count > 50) { showToast('Count 1-50', 'error'); return; }
@@ -529,16 +507,22 @@
             let added = 0; for (let i = 1; added < count && i <= count + 100; i++) { const name = base + i; if (!graphData.nodes.some(n => n.name === name)) { graphData.nodes.push({ type: 'Vessel', name, settings: { ...settings } }); added++; } }
             closeModal('batch-modal'); renderNodesList(); updateGraph(); showToast('Added ' + added + ' vessels', 'success');
         }
-
         // ===== FILE BROWSER FUNCTIONS =====
+        // API Structure:
+        // GET /api/files -> list directories
+        // GET /api/files/{dir} -> list files in directory  
+        // GET /api/files/{dir}/{filename}?as_json=true -> get file content
+        // PUT /api/files/{dir}/{filename} -> save file
+        // DELETE /api/files/{dir}/{filename} -> delete file
+        
+        let availableDirectories = [];
         
         async function openFileBrowser() {
             document.getElementById('file-browser-modal').classList.add('active');
             currentFilePath = '';
             updateCurrentFileInfo();
-            await loadFileList('');
+            await loadDirectories();
         }
-
         function updateCurrentFileInfo() {
             const container = document.getElementById('current-file-info');
             if (currentOpenFile) {
@@ -551,13 +535,12 @@
                 container.innerHTML = '';
             }
         }
-
-        async function loadFileList(path) {
+        async function loadDirectories() {
             const listEl = document.getElementById('file-list');
             listEl.innerHTML = '<div class="empty-state"><p class="empty-state-text">Loading...</p></div>';
             
             try {
-                const res = await fetch('api/files/list' + (path ? '?path=' + encodeURIComponent(path) : ''));
+                const res = await fetch('api/files/directories');
                 const data = await res.json();
                 
                 if (data.error) {
@@ -565,18 +548,44 @@
                     return;
                 }
                 
-                currentFilePath = path;
-                renderBreadcrumb(path);
-                renderFileList(data.files || data);
+                availableDirectories = data.directories || [];
+                currentFilePath = '';
+                renderBreadcrumb('');
+                renderDirectoryList(availableDirectories);
+            } catch (e) {
+                listEl.innerHTML = `<div class="empty-state"><p class="empty-state-text" style="color:#dc3545">Failed to connect: ${e.message}</p></div>`;
+            }
+        }
+        async function loadFileList(directory) {
+            const listEl = document.getElementById('file-list');
+            listEl.innerHTML = '<div class="empty-state"><p class="empty-state-text">Loading...</p></div>';
+            
+            try {
+                const res = await fetch('api/files/list/' + encodeURIComponent(directory) + '?pattern=*.json');
+                const data = await res.json();
+                
+                if (data.error) {
+                    listEl.innerHTML = `<div class="empty-state"><p class="empty-state-text" style="color:#dc3545">${data.error}</p></div>`;
+                    return;
+                }
+                
+                currentFilePath = directory;
+                renderBreadcrumb(directory);
+                renderFileList(data.files || [], directory);
             } catch (e) {
                 listEl.innerHTML = `<div class="empty-state"><p class="empty-state-text" style="color:#dc3545">Failed to load files: ${e.message}</p></div>`;
             }
         }
-
         function renderBreadcrumb(path) {
             const bc = document.getElementById('file-breadcrumb');
-            const parts = path ? path.split('/').filter(p => p) : [];
-            let html = `<span class="breadcrumb-item" onclick="loadFileList('')">📁 Root</span>`;
+            
+            if (!path) {
+                bc.innerHTML = `<span class="breadcrumb-current">📁 Directories</span>`;
+                return;
+            }
+            
+            const parts = path.split('/').filter(p => p);
+            let html = `<span class="breadcrumb-item" onclick="loadDirectories()">📁 Directories</span>`;
             
             let accumulated = '';
             parts.forEach((part, i) => {
@@ -592,47 +601,59 @@
             
             bc.innerHTML = html;
         }
-
-        function renderFileList(files) {
+        function renderDirectoryList(directories) {
             const listEl = document.getElementById('file-list');
             
-            if (!files || files.length === 0) {
-                listEl.innerHTML = '<div class="empty-state"><p class="empty-state-text">No files found</p></div>';
+            if (!directories || directories.length === 0) {
+                listEl.innerHTML = '<div class="empty-state"><p class="empty-state-text">No directories available</p></div>';
                 return;
             }
             
-            // Sort: folders first, then files
-            files.sort((a, b) => {
-                if (a.type === 'directory' && b.type !== 'directory') return -1;
-                if (a.type !== 'directory' && b.type === 'directory') return 1;
-                return a.name.localeCompare(b.name);
-            });
-            
             let html = '';
-            files.forEach(f => {
-                const isDir = f.type === 'directory';
-                const icon = isDir ? '📁' : '📄';
-                const fullPath = currentFilePath ? currentFilePath + '/' + f.name : f.name;
-                
-                html += `<div class="file-item">
-                    <div class="file-item-info" onclick="${isDir ? `loadFileList('${fullPath}')` : `openFile('${fullPath}')`}">
-                        <span class="file-item-icon">${icon}</span>
-                        <span class="file-item-name">${f.name}</span>
-                    </div>
-                    <div class="file-item-actions">
-                        ${!isDir ? `<button class="btn btn-sm" onclick="event.stopPropagation(); openFile('${fullPath}')">Edit</button>` : ''}
-                        <button class="btn btn-danger btn-sm" onclick="event.stopPropagation(); confirmDelete('${fullPath}', ${isDir})">🗑️</button>
+            directories.forEach(dir => {
+                html += `<div class="file-item" onclick="loadFileList('${dir}')">
+                    <div class="file-item-info">
+                        <span class="file-item-icon">📁</span>
+                        <span class="file-item-name">${dir}</span>
                     </div>
                 </div>`;
             });
             
             listEl.innerHTML = html;
         }
-
-        async function openFile(filename) {
+        function renderFileList(files, directory) {
+            const listEl = document.getElementById('file-list');
+            
+            if (!files || files.length === 0) {
+                listEl.innerHTML = '<div class="empty-state"><p class="empty-state-text">No JSON files found</p></div>';
+                return;
+            }
+            
+            // Files are just strings (filenames)
+            files.sort((a, b) => a.localeCompare(b));
+            
+            let html = '';
+            files.forEach(filename => {
+                const fullPath = directory + '/' + filename;
+                
+                html += `<div class="file-item">
+                    <div class="file-item-info" onclick="openFile('${fullPath}')">
+                        <span class="file-item-icon">📄</span>
+                        <span class="file-item-name">${filename}</span>
+                    </div>
+                    <div class="file-item-actions">
+                        <button class="btn btn-sm" onclick="event.stopPropagation(); openFile('${fullPath}')">Edit</button>
+                        <button class="btn btn-danger btn-sm" onclick="event.stopPropagation(); confirmDelete('${fullPath}')">🗑️</button>
+                    </div>
+                </div>`;
+            });
+            
+            listEl.innerHTML = html;
+        }
+        async function openFile(filepath) {
             try {
-                showToast('Loading ' + filename.split('/').pop() + '...', 'info');
-                const res = await fetch('api/files/get?filename=' + encodeURIComponent(filename));
+                showToast('Loading ' + filepath.split('/').pop() + '...', 'info');
+                const res = await fetch('api/files/get/' + encodeURIComponent(filepath));
                 const data = await res.json();
                 
                 if (data.error) {
@@ -640,47 +661,51 @@
                     return;
                 }
                 
-                // data should contain the graph content
+                // data.content contains the graph JSON
                 const content = data.content || data;
                 graphData = { nodes: content.nodes || [], links: content.links || [] };
-                currentOpenFile = filename;
+                currentOpenFile = filepath;
                 
                 renderNodesList();
                 renderLinksList();
                 updateGraph();
                 updateCurrentFileInfo();
                 closeModal('file-browser-modal');
-                showToast('Opened ' + filename.split('/').pop(), 'success');
+                showToast('Opened ' + filepath.split('/').pop(), 'success');
             } catch (e) {
                 showToast('Failed to open file: ' + e.message, 'error');
             }
         }
-
-        async function confirmDelete(filename, isDir) {
-            const type = isDir ? 'folder' : 'file';
-            if (!confirm(`Delete ${type} "${filename.split('/').pop()}"?\n\nThis cannot be undone.`)) return;
+        async function confirmDelete(filepath) {
+            if (!confirm(`Delete "${filepath.split('/').pop()}"?\n\nThis cannot be undone.`)) return;
             
             try {
                 const res = await fetch('api/files/delete', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ filename })
+                    body: JSON.stringify({ filepath })
                 });
                 const data = await res.json();
                 
                 if (data.error) {
                     showToast(data.error, 'error');
                 } else {
-                    showToast('Deleted ' + filename.split('/').pop(), 'success');
-                    if (currentOpenFile === filename) currentOpenFile = null;
-                    updateCurrentFileInfo();
-                    loadFileList(currentFilePath);
+                    showToast('Deleted ' + filepath.split('/').pop(), 'success');
+                    if (currentOpenFile === filepath) {
+                        currentOpenFile = null;
+                        updateCurrentFileInfo();
+                    }
+                    // Reload current directory
+                    if (currentFilePath) {
+                        loadFileList(currentFilePath);
+                    } else {
+                        loadDirectories();
+                    }
                 }
             } catch (e) {
                 showToast('Delete failed: ' + e.message, 'error');
             }
         }
-
         async function saveToCurrentFile() {
             if (!currentOpenFile) {
                 showToast('No file open', 'warning');
@@ -688,7 +713,6 @@
             }
             await saveFileAs(currentOpenFile);
         }
-
         async function saveAsFile() {
             let filename = document.getElementById('save-as-filename').value.trim();
             if (!filename) {
@@ -697,11 +721,21 @@
             }
             if (!filename.endsWith('.json')) filename += '.json';
             
-            const fullPath = currentFilePath ? currentFilePath + '/' + filename : filename;
+            // Need a directory - use current or prompt
+            if (!currentFilePath) {
+                if (availableDirectories.length === 0) {
+                    showToast('No directories available', 'error');
+                    return;
+                }
+                // Default to first directory or 'graphs' if available
+                currentFilePath = availableDirectories.includes('graphs') ? 'graphs' : availableDirectories[0];
+                showToast(`Saving to ${currentFilePath}/`, 'info');
+            }
+            
+            const fullPath = currentFilePath + '/' + filename;
             await saveFileAs(fullPath);
         }
-
-        async function saveFileAs(filename) {
+        async function saveFileAs(filepath) {
             if (graphData.nodes.length === 0) {
                 showToast('Nothing to save', 'warning');
                 return;
@@ -712,7 +746,7 @@
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        filename,
+                        filepath,
                         content: { nodes: graphData.nodes, links: graphData.links }
                     })
                 });
@@ -721,16 +755,20 @@
                 if (data.error) {
                     showToast(data.error, 'error');
                 } else {
-                    currentOpenFile = filename;
+                    currentOpenFile = filepath;
                     updateCurrentFileInfo();
-                    showToast('Saved to ' + filename.split('/').pop(), 'success');
-                    loadFileList(currentFilePath);
+                    const wasOverwritten = data.overwritten ? ' (overwritten)' : '';
+                    showToast('Saved to ' + filepath.split('/').pop() + wasOverwritten, 'success');
+                    // Reload file list if we're in the same directory
+                    const dir = filepath.substring(0, filepath.lastIndexOf('/'));
+                    if (dir === currentFilePath) {
+                        loadFileList(currentFilePath);
+                    }
                 }
             } catch (e) {
                 showToast('Save failed: ' + e.message, 'error');
             }
         }
-
         function showToast(msg, type = 'info') { const c = document.getElementById('toast-container'), t = document.createElement('div'); t.className = 'toast toast-' + type; const icon = type === 'error' ? ICONS.error : type === 'warning' ? ICONS.warning : ICONS.info; t.innerHTML = icon + '<span>' + msg + '</span>'; c.appendChild(t); setTimeout(() => { t.style.animation = 'slideIn 0.3s ease reverse'; setTimeout(() => t.remove(), 300); }, 4000); }
     </script>
 </body>

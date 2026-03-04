@@ -406,27 +406,28 @@ def create_blueprint(config_path=None, definitions_path=None):
         except Exception as e:
             return jsonify({"error": str(e)}), 500
     
-    @bp.route('/api/files/list', methods=['GET'])
-    def list_files():
-        """Get list of files/folders from device. Proxies to device's file list endpoint."""
+    def get_device_base_url():
+        """Extract base URL from device_url config."""
         config = load_config(bp.config_path)
         device_url = config.get('device_url')
-        
         if not device_url:
+            return None
+        # Remove trailing path components to get base URL
+        # e.g., http://localhost:5000/api/graph -> http://localhost:5000
+        from urllib.parse import urlparse
+        parsed = urlparse(device_url)
+        return f"{parsed.scheme}://{parsed.netloc}"
+    
+    @bp.route('/api/files/directories', methods=['GET'])
+    def list_directories():
+        """Get list of available directories from device."""
+        base_url = get_device_base_url()
+        if not base_url:
             return jsonify({"error": "No device URL configured"}), 400
         
-        # Get optional path parameter for subdirectory
-        path = request.args.get('path', '')
-        
         try:
-            # Construct the files endpoint URL (base URL + /files/list)
-            base_url = device_url.rsplit('/api/', 1)[0] if '/api/' in device_url else device_url.rstrip('/')
-            files_url = f"{base_url}/api/files/list"
-            
             response = requests.get(
-                files_url,
-                params={'path': path} if path else {},
-                headers={'Content-Type': 'application/json'},
+                f"{base_url}/api/files",
                 timeout=10
             )
             
@@ -445,27 +446,28 @@ def create_blueprint(config_path=None, definitions_path=None):
         except Exception as e:
             return jsonify({"error": str(e)}), 500
     
-    @bp.route('/api/files/get', methods=['GET'])
-    def get_file():
-        """Get a specific file from device."""
-        config = load_config(bp.config_path)
-        device_url = config.get('device_url')
-        
-        if not device_url:
+    @bp.route('/api/files/list/<path:directory>', methods=['GET'])
+    @bp.route('/api/files/list/', methods=['GET'], defaults={'directory': ''})
+    def list_files(directory):
+        """List files in a directory on device."""
+        base_url = get_device_base_url()
+        if not base_url:
             return jsonify({"error": "No device URL configured"}), 400
         
-        filename = request.args.get('filename')
-        if not filename:
-            return jsonify({"error": "No filename provided"}), 400
+        # Get optional pattern parameter
+        pattern = request.args.get('pattern', '*.json')
+        recursive = request.args.get('recursive', 'false')
         
         try:
-            base_url = device_url.rsplit('/api/', 1)[0] if '/api/' in device_url else device_url.rstrip('/')
-            file_url = f"{base_url}/api/files/get"
+            if directory:
+                url = f"{base_url}/api/files/{directory}"
+            else:
+                # No directory specified - return directories list
+                url = f"{base_url}/api/files"
             
             response = requests.get(
-                file_url,
-                params={'filename': filename},
-                headers={'Content-Type': 'application/json'},
+                url,
+                params={'pattern': pattern, 'recursive': recursive},
                 timeout=10
             )
             
@@ -484,33 +486,23 @@ def create_blueprint(config_path=None, definitions_path=None):
         except Exception as e:
             return jsonify({"error": str(e)}), 500
     
-    @bp.route('/api/files/delete', methods=['POST'])
-    def delete_file():
-        """Delete a file on device."""
-        config = load_config(bp.config_path)
-        device_url = config.get('device_url')
-        
-        if not device_url:
+    @bp.route('/api/files/get/<path:filepath>', methods=['GET'])
+    def get_file(filepath):
+        """Get a file from device. filepath is dir/filename."""
+        base_url = get_device_base_url()
+        if not base_url:
             return jsonify({"error": "No device URL configured"}), 400
         
-        data = request.get_json()
-        filename = data.get('filename') if data else None
-        if not filename:
-            return jsonify({"error": "No filename provided"}), 400
-        
         try:
-            base_url = device_url.rsplit('/api/', 1)[0] if '/api/' in device_url else device_url.rstrip('/')
-            delete_url = f"{base_url}/api/files/delete"
-            
-            response = requests.post(
-                delete_url,
-                json={'filename': filename},
-                headers={'Content-Type': 'application/json'},
+            response = requests.get(
+                f"{base_url}/api/files/{filepath}",
+                params={'as_json': 'true'},
                 timeout=10
             )
             
-            if response.status_code >= 200 and response.status_code < 300:
-                return jsonify(response.json() if response.text else {"success": True})
+            if response.status_code == 200:
+                # Return the parsed JSON content
+                return jsonify({"content": response.json()})
             else:
                 return jsonify({
                     "error": f"Device returned status {response.status_code}",
@@ -526,29 +518,60 @@ def create_blueprint(config_path=None, definitions_path=None):
     
     @bp.route('/api/files/save', methods=['POST'])
     def save_file():
-        """Save a file to device (for Save As functionality)."""
-        config = load_config(bp.config_path)
-        device_url = config.get('device_url')
-        
-        if not device_url:
+        """Save a file to device using PUT."""
+        base_url = get_device_base_url()
+        if not base_url:
             return jsonify({"error": "No device URL configured"}), 400
         
         data = request.get_json()
-        if not data or 'filename' not in data or 'content' not in data:
-            return jsonify({"error": "filename and content required"}), 400
+        if not data or 'filepath' not in data or 'content' not in data:
+            return jsonify({"error": "filepath and content required"}), 400
+        
+        filepath = data['filepath']
+        content = data['content']
         
         try:
-            base_url = device_url.rsplit('/api/', 1)[0] if '/api/' in device_url else device_url.rstrip('/')
-            save_url = f"{base_url}/api/files/save"
-            
-            response = requests.post(
-                save_url,
-                json=data,
+            response = requests.put(
+                f"{base_url}/api/files/{filepath}",
+                json=content,
                 headers={'Content-Type': 'application/json'},
                 timeout=10
             )
             
-            if response.status_code >= 200 and response.status_code < 300:
+            if response.status_code == 200:
+                return jsonify(response.json() if response.text else {"success": True})
+            else:
+                return jsonify({
+                    "error": f"Device returned status {response.status_code}",
+                    "response": response.text[:500] if response.text else None
+                }), response.status_code
+                
+        except requests.Timeout:
+            return jsonify({"error": "Request timed out"}), 504
+        except requests.ConnectionError:
+            return jsonify({"error": "Could not connect to device"}), 503
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500
+    
+    @bp.route('/api/files/delete', methods=['POST'])
+    def delete_file():
+        """Delete a file on device using DELETE method."""
+        base_url = get_device_base_url()
+        if not base_url:
+            return jsonify({"error": "No device URL configured"}), 400
+        
+        data = request.get_json()
+        filepath = data.get('filepath') if data else None
+        if not filepath:
+            return jsonify({"error": "No filepath provided"}), 400
+        
+        try:
+            response = requests.delete(
+                f"{base_url}/api/files/{filepath}",
+                timeout=10
+            )
+            
+            if response.status_code == 200:
                 return jsonify(response.json() if response.text else {"success": True})
             else:
                 return jsonify({
