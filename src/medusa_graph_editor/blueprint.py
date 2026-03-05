@@ -281,66 +281,66 @@ def create_blueprint(config_path=None, definitions_path=None):
         except Exception as e:
             return jsonify({"error": str(e)}), 500
     
-    @bp.route('/api/send-to-device', methods=['POST'])
-    def send_to_device():
-        """Send graph configuration to the configured device URL."""
-        config = load_config(bp.config_path)
-        device_url = config.get('device_url')
+    # @bp.route('/api/send-to-device', methods=['POST'])
+    # def send_to_device():
+    #     """Send graph configuration to the configured device URL."""
+    #     config = load_config(bp.config_path)
+    #     device_url = config.get('device_url')
         
-        if not device_url:
-            return jsonify({
-                "success": False,
-                "error": "No device URL configured. Set 'device_url' in config.yaml"
-            }), 400
+    #     if not device_url:
+    #         return jsonify({
+    #             "success": False,
+    #             "error": "No device URL configured. Set 'device_url' in config.yaml"
+    #         }), 400
         
-        try:
-            data = request.get_json()
-            if not data:
-                return jsonify({"success": False, "error": "No data provided"}), 400
+    #     try:
+    #         data = request.get_json()
+    #         if not data:
+    #             return jsonify({"success": False, "error": "No data provided"}), 400
             
-            # Prepare the payload
-            payload = {
-                "nodes": data.get('nodes', []),
-                "links": data.get('links', [])
-            }
+    #         # Prepare the payload
+    #         payload = {
+    #             "nodes": data.get('nodes', []),
+    #             "links": data.get('links', [])
+    #         }
             
-            # Send to device
-            response = requests.post(
-                device_url,
-                json=payload,
-                headers={'Content-Type': 'application/json'},
-                timeout=30
-            )
+    #         # Send to device
+    #         response = requests.post(
+    #             device_url,
+    #             json=payload,
+    #             headers={'Content-Type': 'application/json'},
+    #             timeout=30
+    #         )
             
-            if response.status_code >= 200 and response.status_code < 300:
-                return jsonify({
-                    "success": True,
-                    "message": f"Configuration sent to {config.get('device_name', 'device')}",
-                    "status_code": response.status_code,
-                    "response": response.text[:500] if response.text else None
-                })
-            else:
-                return jsonify({
-                    "success": False,
-                    "error": f"Device returned status {response.status_code}",
-                    "response": response.text[:500] if response.text else None
-                }), 502
+    #         if response.status_code >= 200 and response.status_code < 300:
+    #             return jsonify({
+    #                 "success": True,
+    #                 "message": f"Configuration sent to {config.get('device_name', 'device')}",
+    #                 "status_code": response.status_code,
+    #                 "response": response.text[:500] if response.text else None
+    #             })
+    #         else:
+    #             return jsonify({
+    #                 "success": False,
+    #                 "error": f"Device returned status {response.status_code}",
+    #                 "response": response.text[:500] if response.text else None
+    #             }), 502
                 
-        except requests.Timeout:
-            return jsonify({
-                "success": False,
-                "error": "Request timed out - device may be unreachable"
-            }), 504
-        except requests.ConnectionError:
-            return jsonify({
-                "success": False,
-                "error": "Could not connect to device - check URL and network"
-            }), 503
-        except Exception as e:
-            return jsonify({
-                "success": False,
-                "error": str(e)
-            }), 500
+    #     except requests.Timeout:
+    #         return jsonify({
+    #             "success": False,
+    #             "error": "Request timed out - device may be unreachable"
+    #         }), 504
+    #     except requests.ConnectionError:
+    #         return jsonify({
+    #             "success": False,
+    #             "error": "Could not connect to device - check URL and network"
+    #         }), 503
+    #     except Exception as e:
+    #         return jsonify({
+    #             "success": False,
+    #             "error": str(e)
+    #         }), 500
     
     @bp.route('/api/validate-graph', methods=['POST'])
     def validate_graph():
@@ -442,7 +442,7 @@ def create_blueprint(config_path=None, definitions_path=None):
         except requests.Timeout:
             return jsonify({"error": "Request timed out"}), 504
         except requests.ConnectionError:
-            return jsonify({"error": "Could not connect to device"}), 503
+            return jsonify({f"error": "Could not connect to device {base_url}"}), 503
         except Exception as e:
             return jsonify({"error": str(e)}), 500
     

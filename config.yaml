@@ -3,7 +3,7 @@
 
 # URL to POST graph configuration to
 # The graph JSON will be sent as a POST request body
-device_url: "http://localhost:5000/api/graph"
+device_url: "http://localhost:5000"
 
 # Display name for the device (shown on the "Send to" button)
 device_name: "MEDUSA"
