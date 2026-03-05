@@ -442,7 +442,7 @@ def create_blueprint(config_path=None, definitions_path=None):
         except requests.Timeout:
             return jsonify({"error": "Request timed out"}), 504
         except requests.ConnectionError:
-            return jsonify({f"error": "Could not connect to device {base_url}"}), 503
+            return jsonify({"error": f"Could not connect to device {base_url}"}), 503
         except Exception as e:
             return jsonify({"error": str(e)}), 500
     
