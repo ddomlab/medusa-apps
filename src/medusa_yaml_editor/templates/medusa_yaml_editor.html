@@ -184,7 +184,7 @@
 
 <!-- ================================================================== HEADER -->
 <header class="header">
-    <div class="logo">
+    <a class="logo" href="{{ config.home_url }}">
         <svg class="logo-icon" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="6">
             <circle cx="50" cy="35" r="20"/>
             <path d="M30 55 Q20 80 15 95 M40 55 Q35 75 30 95 M50 55 L50 95 M60 55 Q65 75 70 95 M70 55 Q80 80 85 95"/>
@@ -193,7 +193,7 @@
             <div class="logo-text">MEDUSA</div>
             <div class="logo-sub">YAML EDITOR</div>
         </div>
-    </div>
+    </a>
     <div class="header-actions">
         <button class="btn btn-success" onclick="openFileBrowser()" id="device-btn"><span>🖥️</span> Open from / Send to <span id="device-name">Device</span></button>
         <button class="btn" onclick="document.getElementById('load-file').click()"><span>📂</span> Load YAML</button>
@@ -1666,6 +1666,20 @@ async function saveFileAs(filepath) {
         }
     } catch (e) { showToast('Save failed: ' + e.message, 'error'); }
 }
+
+// ────────────────────────────────────────────────────────────────────────────
+// KEYBOARD SHORTCUTS
+// ────────────────────────────────────────────────────────────────────────────
+document.addEventListener('keydown', function(e) {
+    if (e.ctrlKey && e.key === 's') {
+        e.preventDefault();
+        if (currentOpenFile) {
+            saveToCurrentFile();
+        } else {
+            openFileBrowser();
+        }
+    }
+});
 
 // ────────────────────────────────────────────────────────────────────────────
 // INIT

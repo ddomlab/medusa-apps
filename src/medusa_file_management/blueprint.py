@@ -40,7 +40,7 @@ def create_blueprint(config_path=None):
     Routes (all relative to the registered url_prefix):
         GET  /directories            — list available directories on device
         GET  /list/<directory>       — list files in a directory
-        GET  /get/<filepath>         — fetch a file as JSON
+        GET  /get/<filepath> pro        — fetch a file as JSON
         POST /save                   — save JSON content to a file path
         POST /delete                 — delete a file
     """
@@ -111,13 +111,18 @@ def create_blueprint(config_path=None):
         if not base_url:
             return jsonify({"error": "No device URL configured"}), 400
         try:
-            response = requests.get(
-                f"{base_url}/api/files/{filepath}",
-                params={'as_json': 'true'},
-                timeout=10
-            )
+            response = requests.get(f"{base_url}/api/files/{filepath}", timeout=10)
             if response.status_code == 200:
-                return jsonify({"content": response.json()})
+                if filepath.endswith(('.yaml', '.yml')):
+                    try:
+                        content = yaml.safe_load(response.text)
+                        return jsonify({"content": content})
+                    except yaml.YAMLError as e:
+                        return jsonify({"error": f"Invalid YAML: {e}"}), 400
+                content_type = response.headers.get("Content-Type", "")
+                if "application/json" in content_type:
+                    return jsonify({"content": response.json()})
+                return response.text, 200, {'Content-Type': content_type}
             return jsonify({
                 "error": f"Device returned status {response.status_code}",
                 "response": response.text[:500] if response.text else None
@@ -127,7 +132,7 @@ def create_blueprint(config_path=None):
         except requests.ConnectionError:
             return jsonify({"error": "Could not connect to device"}), 503
         except Exception as e:
-            return jsonify({"error": str(e)}), 500
+            return jsonify({"error": str(e), "request": f"{base_url}/api/files/{filepath}"}), 500
 
     @bp.route('/save', methods=['POST'])
     def save_file():
