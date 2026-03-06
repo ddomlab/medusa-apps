@@ -12,9 +12,25 @@ from pathlib import Path
 import yaml
 
 
-def create_blueprint():
+def _load_config(config_path):
+    config = {
+        'device_url': None,
+        'device_name': 'Device',
+        'home_url': '/',
+    }
+    if config_path and Path(config_path).exists():
+        with open(config_path, 'r') as f:
+            file_config = yaml.safe_load(f) or {}
+            config.update(file_config)
+    return config
+
+
+def create_blueprint(config_path=None):
     """
     Create and configure the MEDUSA YAML Editor blueprint.
+
+    Args:
+        config_path: Path to config.yaml file (optional)
 
     Returns:
         Flask Blueprint
@@ -28,6 +44,8 @@ def create_blueprint():
         static_url_path='/yaml-editor-static'
     )
 
+    bp.config_path = config_path
+
     _schema_path = Path(__file__).parent / 'schema.yaml'
     with open(_schema_path) as _f:
         _schema = yaml.safe_load(_f)
@@ -36,7 +54,18 @@ def create_blueprint():
     @bp.route('/')
     def index():
         """Main YAML editor interface."""
-        return render_template('medusa_yaml_editor.html', schema_json=_schema_json)
+        config = _load_config(bp.config_path)
+        return render_template('medusa_yaml_editor.html', schema_json=_schema_json, config=config)
+
+    @bp.route('/api/config')
+    def get_config():
+        """Return current configuration (for client-side use)."""
+        config = _load_config(bp.config_path)
+        return jsonify({
+            'device_url': config.get('device_url'),
+            'device_name': config.get('device_name', 'Device'),
+            'home_url': config.get('home_url', '/'),
+        })
 
     @bp.route('/api/export', methods=['POST'])
     def export_yaml():

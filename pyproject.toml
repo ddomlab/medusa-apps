@@ -44,7 +44,8 @@ Documentation = "https://github.com/your-org/medusa-graph-editor#readme"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["medusa_graph_editor*"]
+include = ["medusa_graph_editor*", "medusa_file_management*", "medusa_yaml_editor*"]
 
 [tool.setuptools.package-data]
 medusa_graph_editor = ["templates/*.html", "static/*"]
+medusa_yaml_editor = ["templates/*.html", "schema.yaml"]

@@ -148,6 +148,36 @@
         .file-input-wrapper { position: relative; display: inline-block; }
         .file-input-wrapper input[type="file"] { position: absolute; left: 0; top: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; z-index: 10; }
         .inherited-note { font-size: 0.7rem; color: #888; font-style: italic; }
+
+        /* ── File browser modal ── */
+        .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 1000; }
+        .modal-overlay.active { display: flex; }
+        .modal { background: #fff; border: 3px solid #000; box-shadow: 6px 6px 0 rgba(0,0,0,0.4); width: 90%; max-width: 600px; max-height: 85vh; overflow-y: auto; }
+        .modal-header { padding: 1.25rem 1.5rem; border-bottom: 2px solid #000; display: flex; justify-content: space-between; align-items: center; }
+        .modal-title { font-size: 1rem; font-weight: 700; margin: 0; }
+        .modal-close { background: none; border: none; font-size: 1.5rem; cursor: pointer; line-height: 1; padding: 0; color: #333; }
+        .modal-close:hover { color: #000; }
+        .modal-body { padding: 1.25rem 1.5rem; }
+        .modal-footer { padding: 1rem 1.5rem; border-top: 2px solid #000; display: flex; justify-content: flex-end; gap: 0.5rem; }
+        .file-browser { max-height: 350px; overflow-y: auto; border: 2px solid #ddd; }
+        .file-item { display: flex; align-items: center; justify-content: space-between; padding: 0.6rem 0.75rem; border-bottom: 1px solid #eee; cursor: pointer; transition: background 0.15s; }
+        .file-item:hover { background: #f5f5f5; }
+        .file-item:last-child { border-bottom: none; }
+        .file-item-info { display: flex; align-items: center; gap: 0.5rem; flex: 1; min-width: 0; }
+        .file-item-icon { font-size: 1.1rem; flex-shrink: 0; }
+        .file-item-name { font-size: 0.875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .file-item-actions { display: flex; gap: 0.25rem; }
+        .file-item-actions .btn { padding: 0.2rem 0.4rem; font-size: 0.7rem; }
+        .breadcrumb { display: flex; align-items: center; gap: 0.25rem; padding: 0.5rem 0; font-size: 0.8rem; flex-wrap: wrap; }
+        .breadcrumb-item { color: #0066cc; cursor: pointer; }
+        .breadcrumb-item:hover { text-decoration: underline; }
+        .breadcrumb-sep { color: #999; }
+        .breadcrumb-current { color: #333; font-weight: 700; }
+        .current-file-indicator { font-size: 0.8rem; color: #666; padding: 0.5rem; background: #f0f8ff; border: 1px solid #b8daff; margin-bottom: 0.5rem; display: flex; justify-content: space-between; align-items: center; }
+        .save-as-row { display: flex; gap: 0.5rem; margin-top: 1rem; }
+        .save-as-row input { flex: 1; }
+        .empty-state { text-align: center; padding: 2rem 1.5rem; color: #666; }
+        .empty-state-text { font-size: 0.875rem; }
     </style>
 </head>
 <body>
@@ -165,9 +195,10 @@
         </div>
     </div>
     <div class="header-actions">
+        <button class="btn btn-success" onclick="openFileBrowser()" id="device-btn"><span>🖥️</span> Open from / Send to <span id="device-name">Device</span></button>
         <button class="btn" onclick="document.getElementById('load-file').click()"><span>📂</span> Load YAML</button>
         <input type="file" id="load-file" accept=".yaml,.yml" style="position:absolute;left:-9999px;width:0;height:0;overflow:hidden;">
-        <button class="btn btn-success" onclick="saveYaml()"><span>💾</span> Save YAML</button>
+        <button class="btn" onclick="saveYaml()"><span>💾</span> Save YAML</button>
         <button class="btn" onclick="newExperiment()"><span>+</span> New</button>
     </div>
 </header>
@@ -258,6 +289,30 @@
 
 <!-- ================================================================== TOASTS -->
 <div class="toast-container" id="toast-container"></div>
+
+<!-- ================================================================== FILE BROWSER MODAL -->
+<div class="modal-overlay" id="file-browser-modal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 class="modal-title">📁 Open from / Send to <span id="modal-device-name">Device</span></h3>
+            <button class="modal-close" onclick="closeModal('file-browser-modal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div id="current-file-info"></div>
+            <div class="breadcrumb" id="file-breadcrumb"></div>
+            <div class="file-browser" id="file-list">
+                <div class="empty-state"><p class="empty-state-text">Loading...</p></div>
+            </div>
+            <div class="save-as-row">
+                <input type="text" class="form-input" id="save-as-filename" placeholder="filename.yaml">
+                <button class="btn btn-primary" onclick="saveAsFile()">💾 Save As</button>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn" onclick="closeModal('file-browser-modal')">Close</button>
+        </div>
+    </div>
+</div>
 
 <!-- ================================================================== SCRIPT -->
 <script>
@@ -1401,8 +1456,221 @@ function parseFloatOrNull(v) { const n = parseFloat(v); return isNaN(n) ? null :
 function parseIntOrNull(v)   { const n = parseInt(v);   return isNaN(n) ? null : n; }
 
 // ────────────────────────────────────────────────────────────────────────────
+// FILE BROWSER
+// ────────────────────────────────────────────────────────────────────────────
+let currentOpenFile = null, currentFilePath = '', availableDirectories = [];
+
+function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+async function loadYamlEditorConfig() {
+    try {
+        const res = await fetch('api/config');
+        const cfg = await res.json();
+        const name = cfg.device_name || 'Device';
+        document.getElementById('device-name').textContent = name;
+        document.getElementById('modal-device-name').textContent = name;
+        if (!cfg.device_url) {
+            const btn = document.getElementById('device-btn');
+            btn.disabled = true;
+            btn.title = 'No device URL configured';
+        }
+    } catch (e) { console.error('Failed to load config', e); }
+}
+
+async function openFileBrowser() {
+    document.getElementById('file-browser-modal').classList.add('active');
+    currentFilePath = '';
+    updateCurrentFileInfo();
+    await loadDirectories();
+}
+
+function updateCurrentFileInfo() {
+    const container = document.getElementById('current-file-info');
+    if (currentOpenFile) {
+        container.innerHTML = `<div class="current-file-indicator">
+            <span>📄 Editing: <strong>${currentOpenFile}</strong></span>
+            <button class="btn btn-sm" onclick="saveToCurrentFile()">💾 Save</button>
+        </div>`;
+        document.getElementById('save-as-filename').value = currentOpenFile.split('/').pop();
+    } else {
+        container.innerHTML = '';
+    }
+}
+
+async function loadDirectories() {
+    const listEl = document.getElementById('file-list');
+    listEl.innerHTML = '<div class="empty-state"><p class="empty-state-text">Loading...</p></div>';
+    try {
+        const res = await fetch('/files/directories');
+        const data = await res.json();
+        if (data.error) {
+            listEl.innerHTML = `<div class="empty-state"><p class="empty-state-text" style="color:#dc3545">${data.error}</p></div>`;
+            return;
+        }
+        availableDirectories = data.directories || [];
+        currentFilePath = '';
+        renderBreadcrumb('');
+        renderDirectoryList(availableDirectories);
+    } catch (e) {
+        listEl.innerHTML = `<div class="empty-state"><p class="empty-state-text" style="color:#dc3545">Failed to connect: ${e.message}</p></div>`;
+    }
+}
+
+async function loadFileList(directory) {
+    const listEl = document.getElementById('file-list');
+    listEl.innerHTML = '<div class="empty-state"><p class="empty-state-text">Loading...</p></div>';
+    try {
+        const res = await fetch('/files/list/' + encodeURIComponent(directory) + '?pattern=*.yaml');
+        const data = await res.json();
+        if (data.error) {
+            listEl.innerHTML = `<div class="empty-state"><p class="empty-state-text" style="color:#dc3545">${data.error}</p></div>`;
+            return;
+        }
+        currentFilePath = directory;
+        renderBreadcrumb(directory);
+        renderFileList(data.files || [], directory);
+    } catch (e) {
+        listEl.innerHTML = `<div class="empty-state"><p class="empty-state-text" style="color:#dc3545">Failed to load files: ${e.message}</p></div>`;
+    }
+}
+
+function renderBreadcrumb(path) {
+    const bc = document.getElementById('file-breadcrumb');
+    if (!path) {
+        bc.innerHTML = `<span class="breadcrumb-current">📁 Directories</span>`;
+        return;
+    }
+    const parts = path.split('/').filter(p => p);
+    let html = `<span class="breadcrumb-item" onclick="loadDirectories()">📁 Directories</span>`;
+    let accumulated = '';
+    parts.forEach((part, i) => {
+        accumulated += (accumulated ? '/' : '') + part;
+        const isLast = i === parts.length - 1;
+        html += `<span class="breadcrumb-sep">/</span>`;
+        if (isLast) {
+            html += `<span class="breadcrumb-current">${part}</span>`;
+        } else {
+            html += `<span class="breadcrumb-item" onclick="loadFileList('${accumulated}')">${part}</span>`;
+        }
+    });
+    bc.innerHTML = html;
+}
+
+function renderDirectoryList(directories) {
+    const listEl = document.getElementById('file-list');
+    if (!directories || directories.length === 0) {
+        listEl.innerHTML = '<div class="empty-state"><p class="empty-state-text">No directories available</p></div>';
+        return;
+    }
+    listEl.innerHTML = directories.map(dir => `<div class="file-item" onclick="loadFileList('${dir}')">
+        <div class="file-item-info">
+            <span class="file-item-icon">📁</span>
+            <span class="file-item-name">${dir}</span>
+        </div>
+    </div>`).join('');
+}
+
+function renderFileList(files, directory) {
+    const listEl = document.getElementById('file-list');
+    if (!files || files.length === 0) {
+        listEl.innerHTML = '<div class="empty-state"><p class="empty-state-text">No YAML files found</p></div>';
+        return;
+    }
+    files.sort((a, b) => a.localeCompare(b));
+    listEl.innerHTML = files.map(filename => {
+        const fullPath = directory + '/' + filename;
+        return `<div class="file-item">
+            <div class="file-item-info" onclick="openFile('${fullPath}')">
+                <span class="file-item-icon">📄</span>
+                <span class="file-item-name">${filename}</span>
+            </div>
+            <div class="file-item-actions">
+                <button class="btn btn-sm" onclick="event.stopPropagation(); openFile('${fullPath}')">Edit</button>
+                <button class="btn btn-danger btn-sm" onclick="event.stopPropagation(); confirmDelete('${fullPath}')">🗑️</button>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+async function openFile(filepath) {
+    try {
+        showToast('Loading ' + filepath.split('/').pop() + '...', 'info');
+        const res = await fetch('/files/get/' + encodeURIComponent(filepath));
+        const data = await res.json();
+        if (data.error) { showToast(data.error, 'error'); return; }
+        const content = data.content || data;
+        loadFromYamlObject(content, filepath.split('/').pop());
+        currentOpenFile = filepath;
+        updateCurrentFileInfo();
+        closeModal('file-browser-modal');
+        showToast('Opened ' + filepath.split('/').pop(), 'success');
+    } catch (e) {
+        showToast('Failed to open file: ' + e.message, 'error');
+    }
+}
+
+async function confirmDelete(filepath) {
+    if (!confirm(`Delete "${filepath.split('/').pop()}"?\n\nThis cannot be undone.`)) return;
+    try {
+        const res = await fetch('/files/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filepath })
+        });
+        const data = await res.json();
+        if (data.error) {
+            showToast(data.error, 'error');
+        } else {
+            showToast('Deleted ' + filepath.split('/').pop(), 'success');
+            if (currentOpenFile === filepath) { currentOpenFile = null; updateCurrentFileInfo(); }
+            if (currentFilePath) { loadFileList(currentFilePath); } else { loadDirectories(); }
+        }
+    } catch (e) { showToast('Delete failed: ' + e.message, 'error'); }
+}
+
+async function saveToCurrentFile() {
+    if (!currentOpenFile) { showToast('No file open', 'warning'); return; }
+    await saveFileAs(currentOpenFile);
+}
+
+async function saveAsFile() {
+    let filename = document.getElementById('save-as-filename').value.trim();
+    if (!filename) { showToast('Enter a filename', 'warning'); return; }
+    if (!filename.endsWith('.yaml') && !filename.endsWith('.yml')) filename += '.yaml';
+    if (!currentFilePath) {
+        if (availableDirectories.length === 0) { showToast('No directories available', 'error'); return; }
+        currentFilePath = availableDirectories.includes('experiments') ? 'experiments' : availableDirectories[0];
+        showToast(`Saving to ${currentFilePath}/`, 'info');
+    }
+    await saveFileAs(currentFilePath + '/' + filename);
+}
+
+async function saveFileAs(filepath) {
+    try {
+        const yamlObj = buildYamlObject();
+        const res = await fetch('/files/save', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filepath, content: yamlObj })
+        });
+        const data = await res.json();
+        if (data.error) {
+            showToast(data.error, 'error');
+        } else {
+            currentOpenFile = filepath;
+            updateCurrentFileInfo();
+            const wasOverwritten = data.overwritten ? ' (overwritten)' : '';
+            showToast('Saved to ' + filepath.split('/').pop() + wasOverwritten, 'success');
+            const dir = filepath.substring(0, filepath.lastIndexOf('/'));
+            if (dir === currentFilePath) { loadFileList(currentFilePath); }
+        }
+    } catch (e) { showToast('Save failed: ' + e.message, 'error'); }
+}
+
+// ────────────────────────────────────────────────────────────────────────────
 // INIT
 // ────────────────────────────────────────────────────────────────────────────
+loadYamlEditorConfig();
 initEditor();
 renderMetadataTransferDefaults();
 loadMetadataToForm();

@@ -22,7 +22,7 @@ graph_bp = create_blueprint(
 )
 app.register_blueprint(graph_bp, url_prefix='/graph-editor')
 # YAML editor
-yaml_bp = create_yaml_blueprint()
+yaml_bp = create_yaml_blueprint(config_path='config.yaml')
 app.register_blueprint(yaml_bp, url_prefix='/yaml-editor')
 
 # Shared file management (proxies to MEDUSA device)
