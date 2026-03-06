@@ -9,19 +9,25 @@ This creates a minimal Flask app with the graph editor mounted at /graph-editor
 
 from flask import Flask, redirect
 from medusa_graph_editor import create_blueprint
+from medusa_yaml_editor import create_blueprint as create_yaml_blueprint
+from medusa_file_management import create_blueprint as create_files_blueprint
 
 app = Flask(__name__)
 app.secret_key = 'dev-secret-key-change-in-production'
 
-# Create and register the blueprint
-# config_path: Path to your config.yaml (optional)
-# definitions_path: Path to custom device_definitions.json (optional)
-medusa_bp = create_blueprint(
+# Graph editor
+graph_bp = create_blueprint(
     config_path='config.yaml',
     definitions_path=None  # Uses built-in defaults
 )
+app.register_blueprint(graph_bp, url_prefix='/graph-editor')
+# YAML editor
+yaml_bp = create_yaml_blueprint()
+app.register_blueprint(yaml_bp, url_prefix='/yaml-editor')
 
-app.register_blueprint(medusa_bp, url_prefix='/graph-editor')
+# Shared file management (proxies to MEDUSA device)
+files_bp = create_files_blueprint(config_path='config.yaml')
+app.register_blueprint(files_bp, url_prefix='/files')
 
 
 @app.route('/')
@@ -31,6 +37,7 @@ def index():
 
 
 if __name__ == '__main__':
-    print("Starting MEDUSA Graph Editor...")
-    print("Open http://localhost:5000/graph-editor/ in your browser")
+    print("Starting MEDUSA editors...")
+    print("  Graph editor: http://localhost:5000/graph-editor/")
+    print("  YAML editor:  http://localhost:5000/yaml-editor/")
     app.run(debug=True, port=5000)

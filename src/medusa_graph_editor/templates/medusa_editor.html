@@ -540,7 +540,7 @@
             listEl.innerHTML = '<div class="empty-state"><p class="empty-state-text">Loading...</p></div>';
             
             try {
-                const res = await fetch('api/files/directories');
+                const res = await fetch('/files/directories');
                 const data = await res.json();
                 
                 if (data.error) {
@@ -561,7 +561,7 @@
             listEl.innerHTML = '<div class="empty-state"><p class="empty-state-text">Loading...</p></div>';
             
             try {
-                const res = await fetch('api/files/list/' + encodeURIComponent(directory) + '?pattern=*.json');
+                const res = await fetch('/files/list/' + encodeURIComponent(directory) + '?pattern=*.json');
                 const data = await res.json();
                 
                 if (data.error) {
@@ -653,7 +653,7 @@
         async function openFile(filepath) {
             try {
                 showToast('Loading ' + filepath.split('/').pop() + '...', 'info');
-                const res = await fetch('api/files/get/' + encodeURIComponent(filepath));
+                const res = await fetch('/files/get/' + encodeURIComponent(filepath));
                 const data = await res.json();
                 
                 if (data.error) {
@@ -680,7 +680,7 @@
             if (!confirm(`Delete "${filepath.split('/').pop()}"?\n\nThis cannot be undone.`)) return;
             
             try {
-                const res = await fetch('api/files/delete', {
+                const res = await fetch('/files/delete', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ filepath })
@@ -742,7 +742,7 @@
             }
             
             try {
-                const res = await fetch('api/files/save', {
+                const res = await fetch('/files/save', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({

@@ -4,12 +4,11 @@ MEDUSA Graph Editor Blueprint
 Provides a Flask Blueprint for the graph editor interface.
 """
 
-from flask import Blueprint, render_template, request, jsonify, send_file, current_app
+from flask import Blueprint, render_template, request, jsonify, send_file
 import json
 from pathlib import Path
 import tempfile
 import yaml
-import requests
 
 
 def load_config(config_path):
@@ -212,136 +211,6 @@ def create_blueprint(config_path=None, definitions_path=None):
             home_url=config.get('home_url', '/')
         )
     
-    @bp.route('/api/device-definitions')
-    def get_device_definitions():
-        """Return device type definitions."""
-        definitions = load_device_definitions(bp.definitions_path)
-        return jsonify(definitions)
-    
-    @bp.route('/api/edge-types')
-    def get_edge_types():
-        """Return edge type definitions."""
-        return jsonify(EDGE_TYPES)
-    
-    @bp.route('/api/config')
-    def get_config():
-        """Return current configuration (for client-side use)."""
-        config = load_config(bp.config_path)
-        return jsonify({
-            'device_url': config.get('device_url'),
-            'device_name': config.get('device_name', 'Device'),
-            'home_url': config.get('home_url', '/')
-        })
-    
-    @bp.route('/api/load-graph', methods=['POST'])
-    def load_graph():
-        """Load a graph from uploaded JSON file."""
-        if 'file' not in request.files:
-            return jsonify({"error": "No file uploaded"}), 400
-        
-        file = request.files['file']
-        if file.filename == '':
-            return jsonify({"error": "No file selected"}), 400
-        
-        try:
-            content = file.read().decode('utf-8')
-            graph_data = json.loads(content)
-            return jsonify(graph_data)
-        except json.JSONDecodeError as e:
-            return jsonify({"error": f"Invalid JSON: {str(e)}"}), 400
-        except Exception as e:
-            return jsonify({"error": str(e)}), 500
-    
-    @bp.route('/api/export-graph', methods=['POST'])
-    def export_graph():
-        """Export the graph to a JSON file."""
-        try:
-            data = request.get_json()
-            if not data:
-                return jsonify({"error": "No data provided"}), 400
-            
-            output = {
-                "nodes": data.get('nodes', []),
-                "links": data.get('links', [])
-            }
-            
-            if data.get('visual_links'):
-                output["visual_links"] = data.get('visual_links')
-            
-            with tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False) as f:
-                json.dump(output, f, indent=2)
-                temp_path = f.name
-            
-            return send_file(
-                temp_path,
-                mimetype='application/json',
-                as_attachment=True,
-                download_name='graph.json'
-            )
-        except Exception as e:
-            return jsonify({"error": str(e)}), 500
-    
-    # @bp.route('/api/send-to-device', methods=['POST'])
-    # def send_to_device():
-    #     """Send graph configuration to the configured device URL."""
-    #     config = load_config(bp.config_path)
-    #     device_url = config.get('device_url')
-        
-    #     if not device_url:
-    #         return jsonify({
-    #             "success": False,
-    #             "error": "No device URL configured. Set 'device_url' in config.yaml"
-    #         }), 400
-        
-    #     try:
-    #         data = request.get_json()
-    #         if not data:
-    #             return jsonify({"success": False, "error": "No data provided"}), 400
-            
-    #         # Prepare the payload
-    #         payload = {
-    #             "nodes": data.get('nodes', []),
-    #             "links": data.get('links', [])
-    #         }
-            
-    #         # Send to device
-    #         response = requests.post(
-    #             device_url,
-    #             json=payload,
-    #             headers={'Content-Type': 'application/json'},
-    #             timeout=30
-    #         )
-            
-    #         if response.status_code >= 200 and response.status_code < 300:
-    #             return jsonify({
-    #                 "success": True,
-    #                 "message": f"Configuration sent to {config.get('device_name', 'device')}",
-    #                 "status_code": response.status_code,
-    #                 "response": response.text[:500] if response.text else None
-    #             })
-    #         else:
-    #             return jsonify({
-    #                 "success": False,
-    #                 "error": f"Device returned status {response.status_code}",
-    #                 "response": response.text[:500] if response.text else None
-    #             }), 502
-                
-    #     except requests.Timeout:
-    #         return jsonify({
-    #             "success": False,
-    #             "error": "Request timed out - device may be unreachable"
-    #         }), 504
-    #     except requests.ConnectionError:
-    #         return jsonify({
-    #             "success": False,
-    #             "error": "Could not connect to device - check URL and network"
-    #         }), 503
-    #     except Exception as e:
-    #         return jsonify({
-    #             "success": False,
-    #             "error": str(e)
-    #         }), 500
-    
     @bp.route('/api/validate-graph', methods=['POST'])
     def validate_graph():
         """Validate the graph structure."""
@@ -406,183 +275,72 @@ def create_blueprint(config_path=None, definitions_path=None):
         except Exception as e:
             return jsonify({"error": str(e)}), 500
     
-    def get_device_base_url():
-        """Extract base URL from device_url config."""
+    @bp.route('/api/export-graph', methods=['POST'])
+    def export_graph():
+        """Export the graph to a JSON file."""
+        try:
+            data = request.get_json()
+            if not data:
+                return jsonify({"error": "No data provided"}), 400
+            
+            output = {
+                "nodes": data.get('nodes', []),
+                "links": data.get('links', [])
+            }
+            
+            if data.get('visual_links'):
+                output["visual_links"] = data.get('visual_links')
+            
+            with tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False) as f:
+                json.dump(output, f, indent=2)
+                temp_path = f.name
+            
+            return send_file(
+                temp_path,
+                mimetype='application/json',
+                as_attachment=True,
+                download_name='graph.json'
+            )
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500 
+   
+    @bp.route('/api/device-definitions')
+    def get_device_definitions():
+        """Return device type definitions."""
+        definitions = load_device_definitions(bp.definitions_path)
+        return jsonify(definitions)
+    
+    @bp.route('/api/edge-types')
+    def get_edge_types():
+        """Return edge type definitions."""
+        return jsonify(EDGE_TYPES)
+    
+    @bp.route('/api/config')
+    def get_config():
+        """Return current configuration (for client-side use)."""
         config = load_config(bp.config_path)
-        device_url = config.get('device_url')
-        if not device_url:
-            return None
-        # Remove trailing path components to get base URL
-        # e.g., http://localhost:5000/api/graph -> http://localhost:5000
-        from urllib.parse import urlparse
-        parsed = urlparse(device_url)
-        return f"{parsed.scheme}://{parsed.netloc}"
+        return jsonify({
+            'device_url': config.get('device_url'),
+            'device_name': config.get('device_name', 'Device'),
+            'home_url': config.get('home_url', '/')
+        })
     
-    @bp.route('/api/files/directories', methods=['GET'])
-    def list_directories():
-        """Get list of available directories from device."""
-        base_url = get_device_base_url()
-        if not base_url:
-            return jsonify({"error": "No device URL configured"}), 400
+    @bp.route('/api/load-graph', methods=['POST'])
+    def load_graph():
+        """Load a graph from uploaded JSON file."""
+        if 'file' not in request.files:
+            return jsonify({"error": "No file uploaded"}), 400
+        
+        file = request.files['file']
+        if file.filename == '':
+            return jsonify({"error": "No file selected"}), 400
         
         try:
-            response = requests.get(
-                f"{base_url}/api/files",
-                timeout=10
-            )
-            
-            if response.status_code == 200:
-                return jsonify(response.json())
-            else:
-                return jsonify({
-                    "error": f"Device returned status {response.status_code}",
-                    "response": response.text[:500] if response.text else None
-                }), response.status_code
-                
-        except requests.Timeout:
-            return jsonify({"error": "Request timed out"}), 504
-        except requests.ConnectionError:
-            return jsonify({"error": f"Could not connect to device {base_url}"}), 503
-        except Exception as e:
-            return jsonify({"error": str(e)}), 500
-    
-    @bp.route('/api/files/list/<path:directory>', methods=['GET'])
-    @bp.route('/api/files/list/', methods=['GET'], defaults={'directory': ''})
-    def list_files(directory):
-        """List files in a directory on device."""
-        base_url = get_device_base_url()
-        if not base_url:
-            return jsonify({"error": "No device URL configured"}), 400
-        
-        # Get optional pattern parameter
-        pattern = request.args.get('pattern', '*.json')
-        recursive = request.args.get('recursive', 'false')
-        
-        try:
-            if directory:
-                url = f"{base_url}/api/files/{directory}"
-            else:
-                # No directory specified - return directories list
-                url = f"{base_url}/api/files"
-            
-            response = requests.get(
-                url,
-                params={'pattern': pattern, 'recursive': recursive},
-                timeout=10
-            )
-            
-            if response.status_code == 200:
-                return jsonify(response.json())
-            else:
-                return jsonify({
-                    "error": f"Device returned status {response.status_code}",
-                    "response": response.text[:500] if response.text else None
-                }), response.status_code
-                
-        except requests.Timeout:
-            return jsonify({"error": "Request timed out"}), 504
-        except requests.ConnectionError:
-            return jsonify({"error": "Could not connect to device"}), 503
-        except Exception as e:
-            return jsonify({"error": str(e)}), 500
-    
-    @bp.route('/api/files/get/<path:filepath>', methods=['GET'])
-    def get_file(filepath):
-        """Get a file from device. filepath is dir/filename."""
-        base_url = get_device_base_url()
-        if not base_url:
-            return jsonify({"error": "No device URL configured"}), 400
-        
-        try:
-            response = requests.get(
-                f"{base_url}/api/files/{filepath}",
-                params={'as_json': 'true'},
-                timeout=10
-            )
-            
-            if response.status_code == 200:
-                # Return the parsed JSON content
-                return jsonify({"content": response.json()})
-            else:
-                return jsonify({
-                    "error": f"Device returned status {response.status_code}",
-                    "response": response.text[:500] if response.text else None
-                }), response.status_code
-                
-        except requests.Timeout:
-            return jsonify({"error": "Request timed out"}), 504
-        except requests.ConnectionError:
-            return jsonify({"error": "Could not connect to device"}), 503
-        except Exception as e:
-            return jsonify({"error": str(e)}), 500
-    
-    @bp.route('/api/files/save', methods=['POST'])
-    def save_file():
-        """Save a file to device using PUT."""
-        base_url = get_device_base_url()
-        if not base_url:
-            return jsonify({"error": "No device URL configured"}), 400
-        
-        data = request.get_json()
-        if not data or 'filepath' not in data or 'content' not in data:
-            return jsonify({"error": "filepath and content required"}), 400
-        
-        filepath = data['filepath']
-        content = data['content']
-        
-        try:
-            response = requests.put(
-                f"{base_url}/api/files/{filepath}",
-                json=content,
-                headers={'Content-Type': 'application/json'},
-                timeout=10
-            )
-            
-            if response.status_code == 200:
-                return jsonify(response.json() if response.text else {"success": True})
-            else:
-                return jsonify({
-                    "error": f"Device returned status {response.status_code}",
-                    "response": response.text[:500] if response.text else None
-                }), response.status_code
-                
-        except requests.Timeout:
-            return jsonify({"error": "Request timed out"}), 504
-        except requests.ConnectionError:
-            return jsonify({"error": "Could not connect to device"}), 503
-        except Exception as e:
-            return jsonify({"error": str(e)}), 500
-    
-    @bp.route('/api/files/delete', methods=['POST'])
-    def delete_file():
-        """Delete a file on device using DELETE method."""
-        base_url = get_device_base_url()
-        if not base_url:
-            return jsonify({"error": "No device URL configured"}), 400
-        
-        data = request.get_json()
-        filepath = data.get('filepath') if data else None
-        if not filepath:
-            return jsonify({"error": "No filepath provided"}), 400
-        
-        try:
-            response = requests.delete(
-                f"{base_url}/api/files/{filepath}",
-                timeout=10
-            )
-            
-            if response.status_code == 200:
-                return jsonify(response.json() if response.text else {"success": True})
-            else:
-                return jsonify({
-                    "error": f"Device returned status {response.status_code}",
-                    "response": response.text[:500] if response.text else None
-                }), response.status_code
-                
-        except requests.Timeout:
-            return jsonify({"error": "Request timed out"}), 504
-        except requests.ConnectionError:
-            return jsonify({"error": "Could not connect to device"}), 503
+            content = file.read().decode('utf-8')
+            graph_data = json.loads(content)
+            return jsonify(graph_data)
+        except json.JSONDecodeError as e:
+            return jsonify({"error": f"Invalid JSON: {str(e)}"}), 400
         except Exception as e:
             return jsonify({"error": str(e)}), 500
     

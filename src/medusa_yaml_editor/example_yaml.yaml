@@ -1,0 +1,136 @@
+metadata:
+  name: "No TMSOK, Round 3, accelerated solvent test"
+  graph_layout: "notmsokr3.json"
+  log_file: "experiment.log"
+
+  transfer_order: "treatment"
+
+  # Transfer defaults
+  draw_speed: 2.0         # mL/min
+  dispense_speed: 2.0     # mL/min
+  flush_count: 3
+  flush_volume: 0.8       # mL
+  flush_speed: 3.0        # mL/min
+  flush_source: "Stock B"
+  gas_flush: true
+  liquid_flush: true
+
+
+experiment:
+  - stage: "init"
+    at: 0h
+    actions:
+      - action: transfer   # Prime Stock B line to waste before first transfer
+        source: "Stock B"
+        destination: "Waste Vessel"
+        volume_mL: 0.5
+        flush_count: 0
+
+      - action: execute_treatment
+
+      - action: manual_intervention
+        message: "Add 0.6 mL Stock A manually to each vial."
+
+      - action: heat_stir
+        hotplate: "9055Vial1"   # All vials share one hotplate; vessel arg picks it up.
+        temp: 80
+        rpm: 400
+
+      - action: slack_alert
+        message: "Init complete. Stock B dispensed, Stock A added manually, heating to 80°C."
+
+  - stage: "24h_dose"
+    at: 2m
+    actions:
+      - action: slack_alert
+        message: "24h dose starting."
+
+      - action: transfer   # Re-prime Stock B line after wait
+        source: "Stock B"
+        destination: "Waste Vessel"
+        volume_mL: 0.5
+        flush_count: 0
+
+      - action: execute_treatment
+
+      - action: slack_alert
+        message: "24h dose complete."
+
+  - stage: "48h_dose"
+    at: 6m
+    actions:
+      - action: slack_alert
+        message: "48h dose starting."
+
+      - action: transfer   # Re-prime Stock B line after wait
+        source: "Stock B"
+        destination: "Waste Vessel"
+        volume_mL: 0.5
+        flush_count: 0
+
+      - action: execute_treatment
+
+      - action: slack_alert
+        message: "48h dose complete."
+
+  - stage: "shutdown"
+    at: 8m
+    actions:
+      - action: heat_stir
+        hotplate: "9055Vial1"
+        temp: 0
+        rpm: 0
+      - action: slack_alert
+        message: "72h elapsed. Hotplate off. Experiment complete."
+
+
+treatments:
+  - name: "100"
+    vials: ["100Vial1", "100Vial2", "100Vial3"]
+    stages:
+      - stage: "init"
+        source: "Stock B"
+        volume: 3.0
+
+  - name: "50/50"
+    vials: ["50Vial1", "50Vial2", "50Vial3"]
+    stages:
+      - stage: "init"
+        source: "Stock B"
+        volume: 1.5
+      - stage: "24h_dose"
+        source: "Stock B"
+        volume: 1.5
+
+  - name: "90/10"
+    vials: ["9010Vial1", "9010Vial2", "9010Vial3"]
+    stages:
+      - stage: "init"
+        source: "Stock B"
+        volume: 2.7
+      - stage: "24h_dose"
+        source: "Stock B"
+        volume: 0.3
+
+  - name: "90/5/5"
+    vials: ["9055Vial1", "9055Vial2", "9055Vial3"]
+    stages:
+      - stage: "init"
+        source: "Stock B"
+        volume: 2.7
+      - stage: "24h_dose"
+        source: "Stock B"
+        volume: 0.15
+      - stage: "48h_dose"
+        source: "Stock B"
+        volume: 0.15
+
+  - name: "99/1"
+    vials: ["99Vial1", "99Vial2", "99Vial3"]
+    stages:
+      - stage: "init"
+        source: "Stock B"
+        volume: 2.97
+      - stage: "24h_dose"
+        source: "Stock B"
+        volume: 0.03
