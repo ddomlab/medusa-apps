@@ -90,7 +90,10 @@
 
         /* ── Stage cards ── */
         .stage-card { border: 2px solid #000; box-shadow: 3px 3px 0 #ccc; margin-bottom: 1.25rem; background: #fff; }
-        .stage-header { padding: 0.875rem 1rem; background: #f8f8f8; border-bottom: 2px solid #000; display: flex; justify-content: space-between; align-items: center; }
+        .stage-header { padding: 0.875rem 1rem; background: #f8f8f8; border-bottom: 2px solid #000; display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none; }
+        .stage-header:hover { background: #f0f0f0; }
+        .stage-header.collapsed { border-bottom: none; background: #000; color: #fff; }
+        .stage-header.collapsed .stage-at-display { color: #aaa; }
         .stage-title-group { display: flex; align-items: center; gap: 0.75rem; flex: 1; }
         .stage-badge { font-size: 0.7rem; font-weight: 700; padding: 0.2em 0.5em; border: 2px solid #000; background: #000; color: #fff; }
         .stage-name-display { font-weight: 700; font-size: 0.95rem; }
@@ -225,7 +228,10 @@
                     </div>
                     <div class="form-group">
                         <label class="form-label">Graph Layout <span class="req">*</span></label>
-                        <input class="form-input" id="meta-graph-layout" type="text" placeholder="e.g. hardware.json" oninput="onMetaChange()">
+                        <select class="form-select" id="meta-graph-layout" onchange="onGraphLayoutChange()">
+                            <option value="">-- select graph --</option>
+                        </select>
+                        <div class="form-hint" id="meta-graph-layout-hint" style="display:none;"></div>
                     </div>
                 </div>
                 <div class="form-row">
@@ -254,8 +260,9 @@
 
         <!-- ===== STAGES TAB ===== -->
         <div class="tab-content" id="tab-stages">
+            <div id="stages-summary" style="display:none; font-size:0.8rem; color:#555; padding:0.5rem 0.75rem; background:#f8f8f8; border:2px solid #ccc; margin-bottom:1.25rem; overflow-x:auto; white-space:nowrap; box-shadow:2px 2px 0 #ddd;"></div>
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.25rem;">
-                <div style="font-size:0.85rem; color:#555;">Define stages in chronological order. Each stage has a time offset and a list of actions.</div>
+                <div style="font-size:0.85rem; color:#555;">Define stages in chronological order. Each stage has a start time and a list of actions.</div>
                 <button class="btn btn-primary btn-sm" onclick="addStage()">+ Add Stage</button>
             </div>
             <div id="stages-list"></div>
@@ -364,7 +371,9 @@ function buildDefaultMetadata() {
 let state = {
     metadata: buildDefaultMetadata(),
     stages: [],
-    treatments: []
+    treatments: [],
+    graphNodes: [],   // Vessel-type node names from the loaded graph JSON
+    graphFiles: [],   // Available *.json filenames from graphs/ dir
 };
 
 let uidCounter = 0;
@@ -376,6 +385,155 @@ function newOverrides() {
         o[f.key] = { enabled: false, value: f.type === 'bool' ? false : '' };
     }
     return o;
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// GRAPH INTEGRATION
+// ────────────────────────────────────────────────────────────────────────────
+
+// Render a node-select dropdown. Falls back to a plain text input when no graph is loaded.
+// handler: the full onchange/oninput expression string (must use this.value)
+function nodeSelectHtml(currentVal, handler) {
+    const nodes = state.graphNodes;
+    if (nodes.length === 0) {
+        return `<input class="form-input" value="${escHtml(currentVal)}" oninput="${handler}" placeholder="Node ID (load a graph for dropdown)">`;
+    }
+    let opts = `<option value="">-- select node --</option>`;
+    if (currentVal && !nodes.includes(currentVal)) {
+        opts += `<option value="${escHtml(currentVal)}" selected>${escHtml(currentVal)}</option>`;
+    }
+    for (const n of nodes) {
+        opts += `<option value="${escHtml(n)}"${n === currentVal ? ' selected' : ''}>${escHtml(n)}</option>`;
+    }
+    return `<select class="form-select node-select" onchange="${handler}">${opts}</select>`;
+}
+
+async function loadGraphFiles() {
+    try {
+        const res = await fetch('/files/list/graphs?pattern=*.json');
+        const data = await res.json();
+        state.graphFiles = data.files || [];
+    } catch (e) {
+        console.warn('Could not load graph file list:', e);
+        state.graphFiles = [];
+    }
+    populateGraphLayoutSelect();
+}
+
+function populateGraphLayoutSelect() {
+    const sel = document.getElementById('meta-graph-layout');
+    if (!sel) return;
+    const currentFilename = _graphLayoutFilename();
+    sel.innerHTML = '<option value="">-- select graph --</option>';
+    for (const f of state.graphFiles) {
+        const opt = document.createElement('option');
+        opt.value = f;
+        opt.textContent = f;
+        if (f === currentFilename) opt.selected = true;
+        sel.appendChild(opt);
+    }
+    // If current value isn't in the list (e.g. loaded from YAML), add it
+    if (currentFilename && !state.graphFiles.includes(currentFilename)) {
+        const opt = document.createElement('option');
+        opt.value = currentFilename;
+        opt.textContent = currentFilename + ' (not found locally)';
+        opt.selected = true;
+        sel.insertBefore(opt, sel.children[1]);
+    }
+}
+
+function _graphLayoutFilename() {
+    const layout = state.metadata.graph_layout || '';
+    return layout.startsWith('config/') ? layout.slice('config/'.length) : layout;
+}
+
+async function onGraphLayoutChange() {
+    const sel = document.getElementById('meta-graph-layout');
+    const filename = sel.value;
+    state.metadata.graph_layout = filename ? 'config/' + filename : '';
+    if (filename) {
+        await loadGraphNodes(filename);
+    } else {
+        state.graphNodes = [];
+        _updateGraphLayoutHint(0, false);
+        renderStages();
+        renderTreatments();
+    }
+    updateYamlPreview();
+}
+
+async function loadGraphNodes(filename) {
+    try {
+        const res = await fetch('/files/get/graphs/' + encodeURIComponent(filename));
+        if (!res.ok) {
+            console.warn('Graph fetch failed for:', filename);
+            state.graphNodes = [];
+            _updateGraphLayoutHint(0, true);
+        } else {
+            const data = await res.json();
+            // file management blueprint wraps JSON file content in { content: {...} }
+            const graph = data.content || data;
+            if (data.error) {
+                state.graphNodes = [];
+                _updateGraphLayoutHint(0, true);
+            } else {
+                state.graphNodes = (graph.nodes || [])
+                    .filter(n => n.type === 'Vessel')
+                    .map(n => n.name);
+                _updateGraphLayoutHint(state.graphNodes.length, false);
+            }
+        }
+    } catch (e) {
+        console.warn('Failed to load graph nodes:', e);
+        state.graphNodes = [];
+        _updateGraphLayoutHint(0, true);
+    }
+    renderStages();
+    renderTreatments();
+}
+
+function _updateGraphLayoutHint(count, error) {
+    const hint = document.getElementById('meta-graph-layout-hint');
+    if (!hint) return;
+    if (error) {
+        hint.style.display = '';
+        hint.style.color = '#dc3545';
+        hint.textContent = 'Could not load graph file.';
+    } else if (count > 0) {
+        hint.style.display = '';
+        hint.style.color = '#28a745';
+        hint.textContent = count + ' vessel nodes loaded.';
+    } else {
+        hint.style.display = 'none';
+    }
+}
+
+// Scan vessel names for the replicate group pattern: {prefix}#{n}
+// Returns [{prefix, count}] sorted by prefix.
+function detectReplicateGroups(vessels) {
+    const groups = {};
+    for (const v of vessels) {
+        const m = v.match(/^(.+)#(\d+)$/);
+        if (m) {
+            const prefix = m[1], num = parseInt(m[2]);
+            groups[prefix] = Math.max(groups[prefix] || 0, num);
+        }
+    }
+    return Object.entries(groups)
+        .map(([prefix, count]) => ({ prefix, count }))
+        .sort((a, b) => a.prefix.localeCompare(b.prefix));
+}
+
+function onReplicateGroupPick(treatmentId, prefix) {
+    if (!prefix) return;
+    const t = state.treatments.find(t => t.id === treatmentId);
+    if (!t) return;
+    const group = detectReplicateGroups(state.graphNodes).find(g => g.prefix === prefix);
+    if (!group) return;
+    t.vial_prefix = prefix + '#';
+    t.num_replicates = String(group.count);
+    renderTreatmentCard(treatmentId);
+    updateYamlPreview();
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -451,7 +609,8 @@ function renderMetaFieldRow(fields) {
 function onMetaChange() {
     const m = state.metadata;
     m.name           = document.getElementById('meta-name').value.trim();
-    m.graph_layout   = document.getElementById('meta-graph-layout').value.trim();
+    const glSel      = document.getElementById('meta-graph-layout');
+    m.graph_layout   = glSel.value ? 'config/' + glSel.value : '';
     m.log_file       = document.getElementById('meta-log-file').value.trim();
     m.transfer_order = document.getElementById('meta-transfer-order').value;
     for (const f of TRANSFER_OVERRIDE_FIELDS) {
@@ -467,8 +626,18 @@ function onMetaChange() {
 
 function loadMetadataToForm() {
     const m = state.metadata;
-    document.getElementById('meta-name').value           = m.name || '';
-    document.getElementById('meta-graph-layout').value   = m.graph_layout || '';
+    document.getElementById('meta-name').value = m.name || '';
+    const glSel = document.getElementById('meta-graph-layout');
+    if (glSel) {
+        const filename = _graphLayoutFilename();
+        // Add option if not present (e.g. loaded from YAML before graph list was fetched)
+        if (filename && ![...glSel.options].some(o => o.value === filename)) {
+            const opt = document.createElement('option');
+            opt.value = filename; opt.textContent = filename;
+            glSel.appendChild(opt);
+        }
+        glSel.value = filename;
+    }
     document.getElementById('meta-log-file').value       = m.log_file || '';
     document.getElementById('meta-transfer-order').value = m.transfer_order || 'replicate';
     for (const f of TRANSFER_OVERRIDE_FIELDS) {
@@ -513,6 +682,7 @@ function onStageField(id, field, value) {
     const atEl   = document.querySelector(`[data-stage-id="${id}"] .stage-at-display`);
     if (nameEl) nameEl.textContent = s.name || '(unnamed)';
     if (atEl)   atEl.textContent   = serializeTime(s.at_h, s.at_m, s.at_s);
+    renderStagesSummary();
     // Refresh treatment stage dropdowns
     document.querySelectorAll('.stage-select').forEach(sel => {
         const val = sel.value;
@@ -526,9 +696,31 @@ function renderStages() {
     const container = document.getElementById('stages-list');
     if (state.stages.length === 0) {
         container.innerHTML = '<div class="empty-hint">No stages yet. Click "+ Add Stage" to begin.</div>';
-        return;
+    } else {
+        container.innerHTML = state.stages.map((s, idx) => renderStageCard(s, idx)).join('');
     }
-    container.innerHTML = state.stages.map((s, idx) => renderStageCard(s, idx)).join('');
+    renderStagesSummary();
+}
+
+function renderStagesSummary() {
+    const el = document.getElementById('stages-summary');
+    if (!el) return;
+    if (state.stages.length === 0) { el.style.display = 'none'; return; }
+    el.style.display = '';
+    el.textContent = state.stages.map(s =>
+        `${s.name || '(unnamed)'} @${serializeTime(s.at_h, s.at_m, s.at_s)}`
+    ).join('  →  ');
+}
+
+function toggleStage(id) {
+    const body = document.getElementById('stage-body-' + id);
+    if (!body) return;
+    const header = document.querySelector(`[data-stage-id="${id}"] .stage-header`);
+    const indicator = document.querySelector(`[data-stage-id="${id}"] .stage-collapse-indicator`);
+    const isOpen = body.style.display !== 'none';
+    body.style.display = isOpen ? 'none' : '';
+    if (header) header.classList.toggle('collapsed', isOpen);
+    if (indicator) indicator.textContent = isOpen ? '▶' : '▼';
 }
 
 function renderStageCard(s, idx) {
@@ -546,19 +738,20 @@ function renderStageCard(s, idx) {
 
     return `
 <div class="stage-card" data-stage-id="${s.id}">
-    <div class="stage-header">
+    <div class="stage-header" onclick="toggleStage('${s.id}')">
         <div class="stage-title-group">
             <span class="stage-badge">#${idx + 1}</span>
             <span class="stage-name-display">${escHtml(s.name || '(unnamed)')}</span>
             <span class="stage-at-display" style="margin-left:0.25rem;">@ ${escHtml(atStr)}</span>
         </div>
-        <div class="card-actions">
+        <div class="card-actions" onclick="event.stopPropagation()">
             <button class="btn btn-sm" onclick="moveStage('${s.id}',-1)" title="Move up">↑</button>
             <button class="btn btn-sm" onclick="moveStage('${s.id}',1)" title="Move down">↓</button>
             <button class="btn btn-sm btn-danger" onclick="removeStage('${s.id}')">✕</button>
+            <span class="stage-collapse-indicator" style="font-size:0.8rem; margin-left:0.25rem;">▼</span>
         </div>
     </div>
-    <div class="stage-body">
+    <div class="stage-body" id="stage-body-${s.id}">
         <div class="form-row">
             <div class="form-group">
                 <label class="form-label">Stage Name <span class="req">*</span></label>
@@ -688,7 +881,7 @@ function renderActionItem(stageId, a, idx, total) {
 <div class="form-row">
     <div class="form-group">
         <label class="form-label">Vessel Node ID <span class="req">*</span></label>
-        <input class="form-input" value="${escHtml(a.hotplate)}" oninput="onActionField('${stageId}','${a.id}','hotplate',this.value)" placeholder="e.g. 9055Vial1">
+        ${nodeSelectHtml(a.hotplate, `onActionField('${stageId}','${a.id}','hotplate',this.value)`)}
         <div class="form-hint">Vessel connected to the target hotplate</div>
     </div>
     <div class="form-group">
@@ -706,11 +899,11 @@ function renderActionItem(stageId, a, idx, total) {
 <div class="form-row">
     <div class="form-group">
         <label class="form-label">Source <span class="req">*</span></label>
-        <input class="form-input" value="${escHtml(a.source)}" oninput="onActionField('${stageId}','${a.id}','source',this.value)" placeholder="Node ID">
+        ${nodeSelectHtml(a.source, `onActionField('${stageId}','${a.id}','source',this.value)`)}
     </div>
     <div class="form-group">
         <label class="form-label">Destination <span class="req">*</span></label>
-        <input class="form-input" value="${escHtml(a.destination)}" oninput="onActionField('${stageId}','${a.id}','destination',this.value)" placeholder="Node ID">
+        ${nodeSelectHtml(a.destination, `onActionField('${stageId}','${a.id}','destination',this.value)`)}
     </div>
     <div class="form-group">
         <label class="form-label">Volume <span class="unit">mL</span> <span class="req">*</span></label>
@@ -776,7 +969,7 @@ function renderOverrideFields(stageId, actionId, overrides, context) {
     <input type="checkbox" id="${inputId}" ${ov.value ? 'checked' : ''} ${!ov.enabled ? 'disabled' : ''}
         style="width:16px; height:16px; accent-color:#000;"
         onchange="${prefix},'override_val_${f.key}',this.checked)">
-    ${!ov.enabled ? '<span class="override-inherited-tag">inherited</span>' : ''}
+    <span class="override-inherited-tag" id="inh_${inputId}" style="${ov.enabled ? 'display:none' : ''}">inherited</span>
 </div>`;
         } else {
             const step = f.type === 'int' ? '1' : '0.1';
@@ -790,7 +983,7 @@ function renderOverrideFields(stageId, actionId, overrides, context) {
         style="${!ov.enabled ? 'background:#f0f0f0; color:#aaa;' : ''}"
         oninput="${prefix},'override_val_${f.key}',this.value)">
     ${f.unit ? `<span class="override-unit">${f.unit}</span>` : ''}
-    ${!ov.enabled ? '<span class="override-inherited-tag">inherited</span>' : ''}
+    <span class="override-inherited-tag" id="inh_${inputId}" style="${ov.enabled ? 'display:none' : ''}">inherited</span>
 </div>`;
         }
     }
@@ -823,8 +1016,16 @@ function onTreatmentField(id, field, value) {
     if (field.startsWith('override_enable_')) {
         const key = field.replace('override_enable_', '');
         t.overrides[key].enabled = value;
-        // re-render to toggle disabled state
-        renderTreatmentCard(id);
+        // Update in-place to avoid closing the <details> element
+        const inputId = `ov_${id}_${key}`;
+        const valInput = document.getElementById(inputId);
+        const inheritedTag = document.getElementById('inh_' + inputId);
+        if (valInput) {
+            valInput.disabled = !value;
+            valInput.style.background = value ? '' : '#f0f0f0';
+            valInput.style.color = value ? '' : '#aaa';
+        }
+        if (inheritedTag) inheritedTag.style.display = value ? 'none' : '';
     } else if (field.startsWith('override_val_')) {
         const key = field.replace('override_val_', '');
         t.overrides[key].value = value;
@@ -936,7 +1137,7 @@ function renderStageEntry(treatmentId, e) {
         </div>
         <div class="form-group">
             <label class="form-label">Source <span class="req">*</span></label>
-            <input class="form-input" value="${escHtml(e.source)}" oninput="onStageEntryField('${treatmentId}','${e.id}','source',this.value)" placeholder="Node ID">
+            ${nodeSelectHtml(e.source, `onStageEntryField('${treatmentId}','${e.id}','source',this.value)`)}
         </div>
         <div class="form-group">
             <label class="form-label">Volume <span class="unit">mL</span> <span class="req">*</span></label>
@@ -976,6 +1177,22 @@ function renderTreatmentHtml(t) {
     const stageEntriesHtml = t.stages.map(e => renderStageEntry(t.id, e)).join('') ||
         '<div class="form-hint" style="padding:0.5rem 0;">No stage entries. Add one below.</div>';
 
+    // Build replicate group picker (only when a graph with vessel nodes is loaded)
+    const rGroups = detectReplicateGroups(state.graphNodes);
+    const rGroupOpts = rGroups.map(g =>
+        `<option value="${escHtml(g.prefix)}"${t.vial_prefix === g.prefix + '#' ? ' selected' : ''}>${escHtml(g.prefix)} (${g.count} replicates)</option>`
+    ).join('');
+    const groupPickerHtml = rGroups.length > 0
+        ? `<div class="form-group" style="margin-bottom:0.75rem;">
+            <label class="form-label">Detect from Graph</label>
+            <select class="form-select" onchange="onReplicateGroupPick('${t.id}',this.value)">
+                <option value="">-- pick a replicate group --</option>${rGroupOpts}
+            </select>
+           </div>`
+        : state.graphNodes.length > 0
+            ? `<div class="form-hint" style="margin-bottom:0.5rem; color:#888; font-style:italic;">No replicate groups (name#n pattern) found in graph.</div>`
+            : '';
+
     return `
 <div class="card" data-treatment-id="${t.id}">
     <div class="card-header" onclick="toggleCard('card-body-${t.id}',this)">
@@ -1002,7 +1219,7 @@ function renderTreatmentHtml(t) {
                 </label>
                 <label style="cursor:pointer; font-size:0.875rem; display:flex; align-items:center; gap:0.4rem;">
                     <input type="radio" name="vial-mode-${t.id}" value="auto" ${t.vial_mode === 'auto' ? 'checked' : ''}
-                        onchange="onVialModeChange('${t.id}','auto')"> Auto-generate from prefix
+                        onchange="onVialModeChange('${t.id}','auto')"> Replicate Group
                 </label>
             </div>
 
@@ -1011,16 +1228,20 @@ function renderTreatmentHtml(t) {
                     ${t.vials.map((v, i) => `<div class="vial-chip">${escHtml(v)}<button class="vial-chip-remove" onclick="removeVial('${t.id}',${i})">✕</button></div>`).join('')}
                 </div>
                 <div class="vial-add-row">
-                    <input class="form-input" id="vial-input-${t.id}" placeholder="Vial node ID, e.g. 100Vial1" onkeydown="if(event.key==='Enter')addVial('${t.id}')">
+                    ${state.graphNodes.length > 0
+                        ? `<select class="form-select" id="vial-input-${t.id}"><option value="">-- select vessel --</option>${state.graphNodes.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('')}</select>`
+                        : `<input class="form-input" id="vial-input-${t.id}" placeholder="Vial node ID, e.g. 100Vial1" onkeydown="if(event.key==='Enter')addVial('${t.id}')">`
+                    }
                     <button class="btn btn-sm" onclick="addVial('${t.id}')">+ Add</button>
                 </div>
             </div>
 
             <div id="vial-auto-${t.id}" ${t.vial_mode !== 'auto' ? 'style="display:none"' : ''}>
+                ${groupPickerHtml}
                 <div class="form-row">
                     <div class="form-group">
-                        <label class="form-label">Vial Prefix <span class="req">*</span></label>
-                        <input class="form-input" value="${escHtml(t.vial_prefix)}" oninput="onTreatmentField('${t.id}','vial_prefix',this.value)" placeholder="e.g. 100Vial">
+                        <label class="form-label">Group Prefix <span class="req">*</span></label>
+                        <input class="form-input" value="${escHtml(t.vial_prefix)}" oninput="onTreatmentField('${t.id}','vial_prefix',this.value)" placeholder="e.g. 5050#">
                     </div>
                     <div class="form-group">
                         <label class="form-label">Num Replicates <span class="req">*</span></label>
@@ -1036,7 +1257,7 @@ function renderTreatmentHtml(t) {
         </div>
 
         <div class="form-section">
-            <div class="form-section-title">Stage Participation</div>
+            <div class="form-section-title">Staged Transfers</div>
             <div id="stage-entries-${t.id}">${stageEntriesHtml}</div>
             <div style="margin-top:0.75rem;">
                 <button class="btn btn-sm" onclick="addStageEntry('${t.id}')">+ Add Stage Entry</button>
@@ -1374,6 +1595,11 @@ function loadFromYamlObject(parsed, filename, fromEditor = false) {
     if (!fromEditor) {
         try { updateYamlPreview(); } catch (err) { console.error('Error in updateYamlPreview:', err); }
         if (filename) showToast('Loaded: ' + filename, 'success');
+        // Auto-load graph nodes if graph_layout is set in the loaded YAML
+        const layoutFilename = _graphLayoutFilename();
+        if (layoutFilename) {
+            loadGraphNodes(layoutFilename);  // async — re-renders stages/treatments when done
+        }
     }
 }
 
@@ -1425,7 +1651,8 @@ function copyYaml() {
 
 function newExperiment() {
     if (!confirm('Start a new experiment? Unsaved changes will be lost.')) return;
-    state = { metadata: buildDefaultMetadata(), stages: [], treatments: [] };
+    state = { metadata: buildDefaultMetadata(), stages: [], treatments: [],
+              graphNodes: state.graphNodes, graphFiles: state.graphFiles };
     renderMetadataTransferDefaults();
     loadMetadataToForm();
     renderStages();
@@ -1685,6 +1912,7 @@ document.addEventListener('keydown', function(e) {
 // INIT
 // ────────────────────────────────────────────────────────────────────────────
 loadYamlEditorConfig();
+loadGraphFiles();
 initEditor();
 renderMetadataTransferDefaults();
 loadMetadataToForm();
