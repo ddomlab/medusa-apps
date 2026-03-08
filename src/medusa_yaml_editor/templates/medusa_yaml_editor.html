@@ -47,7 +47,7 @@
         .tab:last-child { border-right: none; }
         .tab:hover { background: #e8e8e8; color: #111; }
         .tab.active { background: #fff; color: #111; border-bottom-color: #fff; }
-        .tab-content { display: none; padding: 1.5rem; overflow-y: auto; flex: 1; }
+        .tab-content { display: none; padding: 1.5rem; overflow-y: auto; flex: 1; background-color: #f4f4f4; }
         .tab-content.active { display: block; }
 
         /* ── Forms ── */
@@ -79,7 +79,7 @@
         .override-inherited-tag { font-size: 0.7rem; color: #888; border: 1px solid #ccc; padding: 0.1em 0.4em; background: #f8f8f8; flex-shrink: 0; }
 
         /* ── Cards ── */
-        .card { border: 2px solid #000; box-shadow: 3px 3px 0 #ccc; margin-bottom: 1rem; background: #fff; }
+        .card { border: 2px solid #000; box-shadow: 4px 4px 0 #888; margin-bottom: 1rem; background: #fff; }
         .card-header { padding: 0.75rem 1rem; background: #f8f8f8; border-bottom: 2px solid #000; display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none; }
         .card-header:hover { background: #f0f0f0; }
         .card-header.expanded { background: #000; color: #fff; }
@@ -89,7 +89,7 @@
         .card-body.open { display: block; }
 
         /* ── Stage cards ── */
-        .stage-card { border: 2px solid #000; box-shadow: 3px 3px 0 #ccc; margin-bottom: 1.25rem; background: #fff; }
+        .stage-card { border: 2px solid #000; box-shadow: 4px 4px 0 #888; margin-bottom: 1.25rem; background: #fff; }
         .stage-header { padding: 0.875rem 1rem; background: #f8f8f8; border-bottom: 2px solid #000; display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none; }
         .stage-header:hover { background: #f0f0f0; }
         .stage-header.collapsed { border-bottom: none; background: #000; color: #fff; }
@@ -844,6 +844,11 @@ function onActionField(stageId, actionId, field, value) {
     if (field.startsWith('override_enable_')) {
         const key = field.replace('override_enable_', '');
         action.overrides[key].enabled = value;
+        const inputId = `ov_${actionId}_${key}`;
+        const valInput = document.getElementById(inputId);
+        const inheritedTag = document.getElementById('inh_' + inputId);
+        if (valInput) { valInput.disabled = !value; valInput.style.background = value ? '' : '#f0f0f0'; valInput.style.color = value ? '' : '#aaa'; }
+        if (inheritedTag) inheritedTag.style.display = value ? 'none' : '';
     } else if (field.startsWith('override_val_')) {
         const key = field.replace('override_val_', '');
         action.overrides[key].value = value;
