@@ -27,126 +27,14 @@ def load_config(config_path):
     return config
 
 
+_DEFAULT_SCHEMA_PATH = Path(__file__).parent / 'schema.json'
+
+
 def load_device_definitions(definitions_path):
     """Load device definitions from JSON file."""
-    if definitions_path and Path(definitions_path).exists():
-        with open(definitions_path, 'r') as f:
-            return json.load(f)
-    
-    # Return default definitions if no file provided
-    return get_default_device_definitions()
-
-
-def get_default_device_definitions():
-    """Return default device definitions."""
-    return {
-        "Pump": {
-            "category": "Pump",
-            "description": "Generic Syringe Pump",
-            "settings": {
-                "com_port": {"type": "string", "required": True, "default": "COM1", "description": "COM Port"},
-                "syringe_volume": {"type": "float", "required": True, "default": 1e-3, "unit": "L", "description": "Syringe Volume"}
-            }
-        },
-        "TecanXCPump": {
-            "category": "Pump",
-            "description": "Tecan XC Syringe Pump",
-            "settings": {
-                "com_port": {"type": "string", "required": True, "default": "COM1", "description": "COM Port"},
-                "address": {"type": "integer", "required": True, "default": 0, "description": "Device Address"},
-                "syringe_volume": {"type": "float", "required": True, "default": 1e-3, "unit": "L", "description": "Syringe Volume"},
-                "num_valve_port": {"type": "integer", "required": True, "default": 12, "description": "Number of Valve Ports"},
-                "init_valve": {"type": "integer", "required": False, "default": 1, "description": "Initial Valve Position"},
-                "out_valve": {"type": "integer", "required": False, "default": 1, "description": "Output Valve Position"}
-            }
-        },
-        "RunzePump": {
-            "category": "Pump",
-            "description": "Runze Syringe Pump",
-            "settings": {
-                "com_port": {"type": "string", "required": True, "default": "COM1", "description": "COM Port"},
-                "address": {"type": "integer", "required": True, "default": 0, "description": "Device Address"},
-                "pump_model": {"type": "enum", "required": True, "default": "SY-01B", "options": ["SY-01B", "SY-01C"], "description": "Pump Model"},
-                "syringe_volume": {"type": "float", "required": True, "default": 1e-3, "unit": "L", "description": "Syringe Volume"},
-                "num_valve_port": {"type": "integer", "required": True, "default": 12, "description": "Number of Valve Ports"},
-                "init_valve": {"type": "integer", "required": False, "default": 1, "description": "Initial Valve Position"},
-                "out_valve": {"type": "integer", "required": False, "default": 1, "description": "Output Valve Position"}
-            }
-        },
-        "Valve": {
-            "category": "Valve",
-            "description": "Generic Switching Valve",
-            "settings": {
-                "com_port": {"type": "string", "required": True, "default": "COM1", "description": "COM Port"},
-                "num_port": {"type": "integer", "required": True, "default": 6, "description": "Number of Ports"}
-            }
-        },
-        "ValcoSelectionValve": {
-            "category": "Valve",
-            "description": "Valco Selection Valve",
-            "settings": {
-                "com_port": {"type": "string", "required": True, "default": "COM1", "description": "COM Port"},
-                "num_port": {"type": "integer", "required": True, "default": 10, "description": "Number of Ports"}
-            }
-        },
-        "RunzeSelectionValve": {
-            "category": "Valve",
-            "description": "Runze Selection Valve",
-            "settings": {
-                "com_port": {"type": "string", "required": True, "default": "COM1", "description": "COM Port"},
-                "address": {"type": "integer", "required": True, "default": 0, "description": "Device Address"},
-                "num_port": {"type": "integer", "required": True, "default": 12, "description": "Number of Ports"},
-                "init_port": {"type": "integer", "required": False, "default": 1, "description": "Initial Port Position"}
-            }
-        },
-        "Hotplate": {
-            "category": "Hotplate",
-            "description": "Generic Hotplate Stirrer",
-            "settings": {
-                "com_port": {"type": "string", "required": True, "default": "COM1", "description": "COM Port"},
-                "max_temp": {"type": "float", "required": False, "default": 130, "unit": "°C", "description": "Maximum Temperature"},
-                "max_rpm": {"type": "float", "required": False, "default": 1000, "unit": "rpm", "description": "Maximum RPM"}
-            }
-        },
-        "IKAHotplate": {
-            "category": "Hotplate",
-            "description": "IKA Hotplate Stirrer",
-            "settings": {
-                "com_port": {"type": "string", "required": True, "default": "COM1", "description": "COM Port"},
-                "max_temp": {"type": "float", "required": False, "default": 130, "unit": "°C", "description": "Maximum Temperature"},
-                "max_rpm": {"type": "float", "required": False, "default": 1000, "unit": "rpm", "description": "Maximum RPM"}
-            }
-        },
-        "Relay": {
-            "category": "Relay",
-            "description": "Generic Relay Module",
-            "settings": {
-                "com_port": {"type": "string", "required": True, "default": "COM1", "description": "COM Port"},
-                "channel": {"type": "integer", "required": True, "default": 1, "description": "Relay Channel"}
-            }
-        },
-        "R421B16Relay": {
-            "category": "Relay",
-            "description": "R421B16 Relay Module (16-channel)",
-            "settings": {
-                "com_port": {"type": "string", "required": True, "default": "COM1", "description": "COM Port"},
-                "address": {"type": "integer", "required": True, "default": 1, "description": "Device Address"},
-                "channel": {"type": "integer", "required": True, "default": 1, "description": "Relay Channel (1-16)"}
-            }
-        },
-        "Vessel": {
-            "category": "Vessel",
-            "description": "Container/Vial/Reservoir",
-            "settings": {
-                "max_volume": {"type": "float", "required": True, "default": 5, "unit": "mL", "description": "Maximum Volume"},
-                "current_volume": {"type": "float", "required": False, "default": 0, "unit": "mL", "description": "Current Volume"},
-                "min_volume": {"type": "float", "required": False, "default": 0, "unit": "mL", "description": "Minimum Volume"},
-                "addable": {"type": "boolean", "required": True, "default": True, "description": "Can Add Liquid"},
-                "removable": {"type": "boolean", "required": True, "default": True, "description": "Can Remove Liquid"},
-                "content": {"type": "string", "required": False, "default": "empty", "description": "Initial Content"}
-            }
-        }
-    }
+    path = Path(definitions_path) if definitions_path else _DEFAULT_SCHEMA_PATH
+    with open(path, 'r') as f:
+        return json.load(f)
 
 
 # Edge type definitions
