@@ -42,11 +42,13 @@ EDGE_TYPES = {
     "volumetric": {
         "description": "Liquid/fluid connection",
         "requires_port": True,
+        "has_tube_params": True,
         "color": "#4682B4"
     },
     "gas": {
         "description": "Gas line connection",
         "requires_port": True,
+        "has_tube_params": True,
         "color": "#808080"
     },
     "thermal": {

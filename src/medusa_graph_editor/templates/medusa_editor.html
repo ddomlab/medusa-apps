@@ -61,6 +61,7 @@
         .link-type-gas { border-color: #666; color: #666; background: rgba(102, 102, 102, 0.1); }
         .link-type-thermal { border-color: #DC143C; color: #DC143C; background: rgba(220, 20, 60, 0.1); }
         .link-path { font-size: 0.8125rem; color: #555; margin-top: 0.375rem; }
+        .link-params { font-size: 0.75rem; color: #888; margin-top: 0.2rem; }
         .graph-container { background: #f5f5f5; position: relative; border-left: 3px solid #000; border-right: 3px solid #000; height: calc(100vh - 65px); overflow: hidden; }
         .graph-wrapper { width: 100%; height: 100%; position: relative; }
         #graph-canvas { width: 100%; height: 100%; position: absolute; top: 0; left: 0; }
@@ -171,6 +172,7 @@
                     <div class="legend-item"><div class="legend-dot" style="background:#e74c3c"></div><span>Hotplate</span></div>
                     <div class="legend-item"><div class="legend-dot" style="background:#9b59b6"></div><span>Relay</span></div>
                     <div class="legend-item"><div class="legend-dot" style="background:#3498db"></div><span>Vessel</span></div>
+                    <div class="legend-item"><div class="legend-dot" style="background:#888"></div><span>Vial</span></div>
                     <div class="legend-title" style="margin-top:0.75rem">EDGES</div>
                     <div class="legend-item"><div class="legend-line" style="background:#4682B4"></div><span>Volumetric</span></div>
                     <div class="legend-item"><div class="legend-line" style="background:#666"></div><span>Gas</span></div>
@@ -198,7 +200,7 @@
         </aside>
     </main>
     <div class="modal-overlay" id="node-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title" id="node-modal-title">Add Device</h3><button class="modal-close" onclick="closeModal('node-modal')">&times;</button></div><div class="modal-body" id="node-modal-body"></div><div class="modal-footer"><button class="btn" onclick="closeModal('node-modal')">Cancel</button><button class="btn btn-primary" onclick="saveNode()">Save</button></div></div></div>
-    <div class="modal-overlay" id="link-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title" id="link-modal-title">Add Connection</h3><button class="modal-close" onclick="closeModal('link-modal')">&times;</button></div><div class="modal-body"><div class="form-group"><label class="form-label">Type <span class="required">*</span></label><select class="form-select" id="link-type" onchange="updatePortFields()"><option value="volumetric">Volumetric</option><option value="gas">Gas</option><option value="thermal">Thermal</option></select></div><div class="form-group"><label class="form-label">Source <span class="required">*</span></label><select class="form-select" id="link-source"></select></div><div class="form-group" id="source-port-group"><label class="form-label">Source Port</label><input type="number" class="form-input" id="link-source-port" value="0" min="0"></div><div class="form-group"><label class="form-label">Target <span class="required">*</span></label><select class="form-select" id="link-target"></select></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('link-modal')">Cancel</button><button class="btn btn-primary" onclick="saveLink()">Add</button></div></div></div>
+    <div class="modal-overlay" id="link-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title" id="link-modal-title">Add Connection</h3><button class="modal-close" onclick="closeModal('link-modal')">&times;</button></div><div class="modal-body"><div class="form-group"><label class="form-label">Type <span class="required">*</span></label><select class="form-select" id="link-type" onchange="updatePortFields()"><option value="volumetric">Volumetric</option><option value="gas">Gas</option><option value="thermal">Thermal</option></select></div><div class="form-group"><label class="form-label">Source <span class="required">*</span></label><select class="form-select" id="link-source"></select></div><div class="form-group" id="source-port-group"><label class="form-label">Source Port</label><input type="number" class="form-input" id="link-source-port" value="0" min="0"></div><div class="form-group"><label class="form-label">Target <span class="required">*</span></label><select class="form-select" id="link-target"></select></div><div id="tube-params-group"><div class="form-group"><label class="form-label">Length (cm)</label><input type="number" class="form-input" id="link-length" value="42.0" step="any" min="0"></div><div class="form-group"><label class="form-label">Diameter (cm)</label><input type="number" class="form-input" id="link-diameter" value="0.008" step="any" min="0"></div></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('link-modal')">Cancel</button><button class="btn btn-primary" onclick="saveLink()">Add</button></div></div></div>
     <div class="modal-overlay" id="batch-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title">Batch Add Vessels</h3><button class="modal-close" onclick="closeModal('batch-modal')">&times;</button></div><div class="modal-body" id="batch-modal-body"></div><div class="modal-footer"><button class="btn" onclick="closeModal('batch-modal')">Cancel</button><button class="btn btn-primary" onclick="saveBatchVessels()">Add</button></div></div></div>
     <div class="modal-overlay" id="connection-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title" id="connection-modal-title">Connection Details</h3><button class="modal-close" onclick="closeModal('connection-modal')">&times;</button></div><div class="modal-body" id="connection-modal-body"></div><div class="modal-footer"><button class="btn" onclick="closeModal('connection-modal')">Close</button></div></div></div>
     <div class="modal-overlay" id="ports-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title" id="ports-modal-title">Port Manager</h3><button class="modal-close" onclick="closeModal('ports-modal')">&times;</button></div><div class="modal-body" id="ports-modal-body"></div><div class="modal-footer"><button class="btn" onclick="closeModal('ports-modal')">Done</button></div></div></div>
@@ -375,7 +377,7 @@
         function updateGraph() {
             if (graphData.nodes.length === 0) { network.setData({ nodes: [], edges: [] }); return; }
             const positions = computeDagreLayout();
-            const nodes = graphData.nodes.map(n => { const cat = deviceDefinitions[n.type]?.category || 'Other'; const pos = positions[n.name] || { x: 0, y: 0 }; return { id: n.name, label: n.name, x: pos.x, y: pos.y, color: { background: categoryColors[cat] || '#666', border: '#000' }, font: { color: '#fff' }, title: n.type + '\n' + Object.entries(n.settings || {}).map(([k,v]) => k + ': ' + v).join('\n') }; });
+            const nodes = graphData.nodes.map(n => { const cat = deviceDefinitions[n.type]?.category || 'Other'; const pos = positions[n.name] || { x: 0, y: 0 }; const bg = (n.name.includes('Vial')) ? '#888' : (categoryColors[cat] || '#666'); return { id: n.name, label: n.name, x: pos.x, y: pos.y, color: { background: bg, border: '#000' }, font: { color: '#fff' }, title: n.type + '\n' + Object.entries(n.settings || {}).map(([k,v]) => k + ': ' + v).join('\n') }; });
             const edges = graphData.links.map((l, i) => { const isThermal = l.type === 'thermal'; return { id: 'link-' + i, from: l.source, to: l.target, color: { color: edgeColors[l.type] || '#666' }, label: l.source_port !== undefined ? 'p' + l.source_port : '', dashes: isThermal ? [5, 5] : false, arrows: isThermal ? { to: { enabled: false } } : { to: { enabled: true, scaleFactor: 0.5 } }, smooth: isThermal ? { enabled: false } : { type: 'cubicBezier', forceDirection: 'vertical', roundness: 0.4 } }; });
             network.setData({ nodes, edges }); network.fit({ padding: 50 });
         }
@@ -385,11 +387,18 @@
             let html = `<div class="connection-detail"><div style="font-weight:700;margin-bottom:0.5rem">${link.type.toUpperCase()}</div><div class="connection-detail-item"><span>Source:</span><strong>${link.source}</strong></div>${link.source_port !== undefined ? '<div class="connection-detail-item"><span>Port:</span><span class="port-badge">Port ' + link.source_port + '</span></div>' : ''}<div class="connection-detail-item"><span>Target:</span><strong>${link.target}</strong></div></div>`;
             const related = graphData.links.filter((l, i) => l.source === link.source && l.type === link.type && i !== idx);
             if (related.length > 0) { html += '<div class="legend-title" style="margin-top:1rem">Other ' + link.type + ' from ' + link.source + '</div>'; related.forEach(r => { html += '<div class="connection-detail-item"><span>' + (r.source_port !== undefined ? 'Port ' + r.source_port : '—') + '</span><span>→ <strong>' + r.target + '</strong></span></div>'; }); }
+            if (edgeTypes[link.type]?.has_tube_params) {
+                html += '<hr><div class="form-section-title">Tube Parameters</div>';
+                html += '<div class="form-group"><label class="form-label">Length (cm)</label><input type="number" class="form-input" id="edit-link-length" value="' + (link.length ?? 42.0) + '" step="any" min="0"></div>';
+                html += '<div class="form-group"><label class="form-label">Diameter (cm)</label><input type="number" class="form-input" id="edit-link-diameter" value="' + (link.diameter ?? 0.008) + '" step="any" min="0"></div>';
+                html += '<button class="btn btn-primary btn-sm" style="width:100%;margin-bottom:0.5rem" onclick="saveLinkTubeParams(' + idx + ')">Save Changes</button>';
+            }
             html += '<hr><button class="btn btn-danger btn-sm" style="width:100%" onclick="deleteLinkAndClose(' + idx + ')">🗑️ Delete Connection</button>';
             document.getElementById('connection-modal-title').textContent = link.source + ' → ' + link.target;
             document.getElementById('connection-modal-body').innerHTML = html;
             document.getElementById('connection-modal').classList.add('active');
         }
+        function saveLinkTubeParams(idx) { graphData.links[idx].length = parseFloat(document.getElementById('edit-link-length').value) || 42.0; graphData.links[idx].diameter = parseFloat(document.getElementById('edit-link-diameter').value) || 0.008; renderLinksList(); showToast('Updated', 'success'); }
         function deleteLinkAndClose(i) { graphData.links.splice(i, 1); closeModal('connection-modal'); renderLinksList(); updateGraph(); showToast('Deleted', 'success'); }
         function addThermalConnection(source, target) {
             if (source === target) { showToast('Cannot self-connect', 'error'); return; }
@@ -449,7 +458,7 @@
             document.getElementById('link-modal-title').textContent = src && tgt ? 'Connect ' + src + ' → ' + tgt : 'Add Connection';
             updatePortFields(); document.getElementById('link-modal').classList.add('active');
         }
-        function updatePortFields() { document.getElementById('source-port-group').style.display = edgeTypes[document.getElementById('link-type').value]?.requires_port ? 'block' : 'none'; }
+        function updatePortFields() { const type = document.getElementById('link-type').value; document.getElementById('source-port-group').style.display = edgeTypes[type]?.requires_port ? 'block' : 'none'; document.getElementById('tube-params-group').style.display = edgeTypes[type]?.has_tube_params ? 'block' : 'none'; }
         function saveLink() {
             const type = document.getElementById('link-type').value, src = document.getElementById('link-source').value, tgt = document.getElementById('link-target').value, port = parseInt(document.getElementById('link-source-port').value) || 0;
             if (src === tgt) { showToast('Cannot self-connect', 'error'); return; }
@@ -457,14 +466,14 @@
             const tgtHp = deviceDefinitions[graphData.nodes.find(n => n.name === tgt)?.type]?.category === 'Hotplate';
             if (type === 'thermal') { if (!srcHp && !tgtHp) { showToast('Thermal needs hotplate', 'error'); return; } if (srcHp && tgtHp) { showToast('Cannot connect 2 hotplates', 'error'); return; } }
             if ((srcHp || tgtHp) && type !== 'thermal') { showToast('Hotplates only thermal', 'error'); return; }
-            const link = { type, source: src, target: tgt }; if (edgeTypes[type]?.requires_port) link.source_port = port;
+            const link = { type, source: src, target: tgt }; if (edgeTypes[type]?.requires_port) link.source_port = port; if (edgeTypes[type]?.has_tube_params) { link.length = parseFloat(document.getElementById('link-length').value) || 42.0; link.diameter = parseFloat(document.getElementById('link-diameter').value) || 0.008; }
             graphData.links.push(link); closeModal('link-modal'); renderLinksList(); updateGraph(); showToast('Added', 'success');
         }
         function deleteLink(i) { graphData.links.splice(i, 1); renderLinksList(); updateGraph(); }
         function renderLinksList() {
             const c = document.getElementById('links-list'); document.getElementById('link-count').textContent = graphData.links.length;
             if (graphData.links.length === 0) { c.innerHTML = '<div class="empty-state"><p class="empty-state-text">No connections yet</p></div>'; return; }
-            c.innerHTML = graphData.links.map((l, i) => '<div class="link-item"><div class="link-item-header"><span class="link-type-badge link-type-' + l.type + '">' + l.type + '</span><button class="btn btn-danger btn-sm" onclick="deleteLink(' + i + ')">×</button></div><div class="link-path">' + l.source + (l.source_port !== undefined ? ' [p' + l.source_port + ']' : '') + ' → ' + l.target + '</div></div>').join('');
+            c.innerHTML = graphData.links.map((l, i) => '<div class="link-item"><div class="link-item-header"><span class="link-type-badge link-type-' + l.type + '">' + l.type + '</span><button class="btn btn-danger btn-sm" onclick="deleteLink(' + i + ')">×</button></div><div class="link-path">' + l.source + (l.source_port !== undefined ? ' [p' + l.source_port + ']' : '') + ' → ' + l.target + '</div>' + (l.length !== undefined ? '<div class="link-params">' + l.length + ' cm × ⌀' + l.diameter + ' cm</div>' : '') + '</div>').join('');
         }
         function closeModal(id) { document.getElementById(id).classList.remove('active'); editingNodeIndex = null; }
         async function handleFileLoad(e) {
