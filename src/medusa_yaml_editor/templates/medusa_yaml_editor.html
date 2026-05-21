@@ -764,6 +764,11 @@ function updateStageOrderWarnings() {
 }
 
 function renderStages() {
+    const collapsedIds = new Set(
+        state.stages
+            .filter(s => { const b = document.getElementById('stage-body-' + s.id); return b && b.style.display === 'none'; })
+            .map(s => s.id)
+    );
     const outOfOrder = getOutOfOrderStageIds();
     const container = document.getElementById('stages-list');
     if (state.stages.length === 0) {
@@ -771,6 +776,14 @@ function renderStages() {
     } else {
         container.innerHTML = state.stages.map((s, idx) => renderStageCard(s, idx, outOfOrder.has(s.id))).join('');
     }
+    collapsedIds.forEach(id => {
+        const body = document.getElementById('stage-body-' + id);
+        const header = document.querySelector(`[data-stage-id="${id}"] .stage-header`);
+        const indicator = document.querySelector(`[data-stage-id="${id}"] .stage-collapse-indicator`);
+        if (body) body.style.display = 'none';
+        if (header) header.classList.add('collapsed');
+        if (indicator) indicator.textContent = '▶';
+    });
     renderStagesSummary();
     updateStageOrderWarnings();
 }
@@ -1235,12 +1248,23 @@ function updateStageDropdown(sel) {
 }
 
 function renderTreatments() {
+    const collapsedIds = new Set(
+        state.treatments
+            .filter(t => { const b = document.getElementById('card-body-' + t.id); return b && !b.classList.contains('open'); })
+            .map(t => t.id)
+    );
     const container = document.getElementById('treatments-list');
     if (state.treatments.length === 0) {
         container.innerHTML = '<div class="empty-hint">No treatments yet. Click "+ Add Treatment" to begin.</div>';
         return;
     }
     container.innerHTML = state.treatments.map(t => renderTreatmentHtml(t)).join('');
+    collapsedIds.forEach(id => {
+        const body = document.getElementById('card-body-' + id);
+        const header = document.querySelector(`[data-treatment-id="${id}"] .card-header`);
+        if (body) body.classList.remove('open');
+        if (header) header.classList.add('expanded');
+    });
 }
 
 function renderTreatmentCard(id) {
