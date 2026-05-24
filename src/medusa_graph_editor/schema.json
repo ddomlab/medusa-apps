@@ -60,7 +60,6 @@
       "com_port": {"type": "string", "required": true, "default": "/dev/ttyUSB0", "description": "COM Port"},
       "address": {"type": "integer", "required": true, "default": 0, "description": "Device Address"},
       "num_port": {"type": "integer", "required": true, "default": 12, "description": "Number of Ports"},
-      "init_port": {"type": "integer", "required": false, "default": 1, "description": "Initial Port Position"},
       "dead_volume": {"type": "float", "required": false, "default": 0.0275, "unit": "mL", "description": "Dead Volume"}
     }
   },
