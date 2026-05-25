@@ -138,6 +138,13 @@ metadata:
     section: Flush
     description: "Volume used per flush."
 
+  - field: consider_dead_volume
+    type: bool
+    visibility: optional
+    default: false
+    section: ~
+    description: "Experimental!"
+
 # =============================================================================
 # EXPERIMENT STAGES
 # =============================================================================
@@ -288,6 +295,12 @@ actions:
         units: mL
         description: "Override flush volume for this transfer."
 
+      - field: consider_dead_volume
+        type: bool
+        visibility: optional
+        default: inherited
+        description: "Override dead volume consideration for this transfer."
+
   - action: slack_alert
     description: "Send a Slack message."
     fields:
@@ -426,6 +439,12 @@ treatment:
     default: inherited
     units: mL
     description: "Override flush volume for all transfers in this treatment."
+
+  - field: consider_dead_volume
+    type: bool
+    visibility: optional
+    default: inherited
+    description: "Override dead volume consideration for all transfers in this treatment."
 
   - field: stages
     type: list<treatment_stage>
