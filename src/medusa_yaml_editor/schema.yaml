@@ -318,20 +318,83 @@ actions:
         description: "Instructions displayed to the operator at the pause prompt."
 
   - action: exchange_atmosphere
-    description: "TBD — Gas/vacuum atmosphere exchange via relay. Parsed but not executed."
+    description: "High-level atmosphere exchange (atmos_change). Supports schlenk, pump-driven, and flush strategies."
     fields:
       - field: vessel
         type: string
         visibility: required
         description: "Node ID of the vessel to exchange atmosphere on."
 
+      - field: method
+        type: enum
+        visibility: optional
+        default: auto
+        allowed_values:
+          - auto
+          - schlenk
+          - pump
+          - flush
+        description: "Strategy: auto selects based on graph topology (schlenk > pump > flush)."
+
+      - field: cycles
+        type: int
+        visibility: optional
+        default: 3
+        description: "Number of exchange cycles (pump/schlenk). Not used by flush."
+
+      - field: delay
+        type: float
+        visibility: optional
+        default: 5
+        units: s
+        description: "Hold time per evacuation/refill step (schlenk/flush)."
+
+      - field: pump_id
+        type: string
+        visibility: optional
+        default: null
+        description: "Override pump node ID (pump method only)."
+
+      - field: volume_mL
+        type: float
+        visibility: optional
+        default: null
+        units: mL
+        description: "Volume per cycle (pump only). Defaults to one full syringe stroke."
+
+      - field: speed
+        type: float
+        visibility: optional
+        default: null
+        units: mL/min
+        description: "Draw/dispense speed (pump only)."
+
+      - field: flush_time
+        type: float
+        visibility: optional
+        default: null
+        units: s
+        description: "Gas flush duration (flush only). Defaults to delay."
+
   - action: gas_connection
-    description: "TBD — Open or close a relay-controlled gas/vacuum line. Parsed but not executed."
+    description: "Open or close a relay-controlled gas or vacuum line."
     fields:
       - field: vessel
         type: string
         visibility: required
         description: "Node ID of the vessel to connect/disconnect."
+
+      - field: refill
+        type: bool
+        visibility: optional
+        default: false
+        description: "If true, open the gas refill line."
+
+      - field: vacuum
+        type: bool
+        visibility: optional
+        default: false
+        description: "If true, open the vacuum line. Mutually exclusive with refill."
 
 # =============================================================================
 # TREATMENTS
