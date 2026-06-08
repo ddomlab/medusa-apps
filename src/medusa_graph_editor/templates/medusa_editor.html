@@ -47,7 +47,7 @@
         .badge-pump { border-color: #e67e22; color: #e67e22; background: rgba(230, 126, 34, 0.1); }
         .badge-valve { border-color: #27ae60; color: #27ae60; background: rgba(39, 174, 96, 0.1); }
         .badge-hotplate { border-color: #e74c3c; color: #e74c3c; background: rgba(231, 76, 60, 0.1); }
-        .badge-relay { border-color: #9b59b6; color: #9b59b6; background: rgba(155, 89, 182, 0.1); }
+        .badge-relay { border-color: #d35400; color: #d35400; background: rgba(211, 84, 0, 0.1); }
         .badge-vessel { border-color: #3498db; color: #3498db; background: rgba(52, 152, 219, 0.1); }
         .node-item { background: #fff; border: 2px solid #333; padding: 0.875rem 1rem; margin-bottom: 0.5rem; cursor: pointer; transition: all 0.2s; box-shadow: 2px 2px 0 #ccc; }
         .node-item:hover { box-shadow: 3px 3px 0 #888; }
@@ -185,7 +185,8 @@
                     <div class="legend-item"><div class="legend-dot" style="background:#e67e22"></div><span>Pump</span></div>
                     <div class="legend-item"><div class="legend-dot" style="background:#27ae60"></div><span>Valve</span></div>
                     <div class="legend-item"><div class="legend-dot" style="background:#e74c3c"></div><span>Hotplate</span></div>
-                    <div class="legend-item"><div class="legend-dot" style="background:#9b59b6"></div><span>Relay</span></div>
+                    <div class="legend-item"><div class="legend-dot" style="background:#d35400"></div><span>Relay</span></div>
+                    <div class="legend-item"><div class="legend-dot" style="background:#b7440a;border-style:dashed"></div><span>Relay Pair</span></div>
                     <div class="legend-item"><div class="legend-dot" style="background:#3498db"></div><span>Vessel</span></div>
                     <div class="legend-item"><div class="legend-dot" style="background:#6c3483"></div><span>System Vessel</span></div>
                     <div class="legend-item"><div class="legend-dot" style="background:#888"></div><span>Vial</span></div>
@@ -210,8 +211,13 @@
                     <div class="accordion-header" onclick="toggleAccordion(this)"><span>Links (<span id="link-count">0</span>)</span><span class="accordion-icon">▼</span></div>
                     <div class="accordion-content" id="links-list"><div class="empty-state"><p class="empty-state-text">No connections yet</p></div></div>
                 </div>
+                <div class="accordion-item">
+                    <div class="accordion-header" onclick="toggleAccordion(this)"><span>Relay Pairs (<span id="pair-count">0</span>)</span><span class="accordion-icon">▼</span></div>
+                    <div class="accordion-content" id="relay-pairs-list"><div class="empty-state"><p class="empty-state-text">No pairs defined</p></div></div>
+                </div>
                 <hr>
-                <button class="btn btn-primary" style="width:100%" onclick="openLinkModal()">Add Connection</button>
+                <button class="btn btn-primary" style="width:100%;margin-bottom:0.5rem" onclick="openLinkModal()">Add Connection</button>
+                <button class="btn" style="width:100%" onclick="openRelayPairModal()">Pair Relays</button>
             </div>
         </aside>
     </main>
@@ -220,6 +226,7 @@
     <div class="modal-overlay" id="batch-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title">Batch Add Vessels</h3><button class="modal-close" onclick="closeModal('batch-modal')">&times;</button></div><div class="modal-body" id="batch-modal-body"></div><div class="modal-footer"><button class="btn" onclick="closeModal('batch-modal')">Cancel</button><button class="btn btn-primary" onclick="saveBatchVessels()">Add</button></div></div></div>
     <div class="modal-overlay" id="connection-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title" id="connection-modal-title">Connection Details</h3><button class="modal-close" onclick="closeModal('connection-modal')">&times;</button></div><div class="modal-body" id="connection-modal-body"></div><div class="modal-footer"><button class="btn" onclick="closeModal('connection-modal')">Close</button></div></div></div>
     <div class="modal-overlay" id="ports-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title" id="ports-modal-title">Port Manager</h3><button class="modal-close" onclick="closeModal('ports-modal')">&times;</button></div><div class="modal-body" id="ports-modal-body"></div><div class="modal-footer"><button class="btn" onclick="closeModal('ports-modal')">Done</button></div></div></div>
+    <div class="modal-overlay" id="relay-pair-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title" id="relay-pair-modal-title">New Relay Pair</h3><button class="modal-close" onclick="closeModal('relay-pair-modal')">&times;</button></div><div class="modal-body" id="relay-pair-modal-body"></div><div class="modal-footer"><button class="btn" onclick="closeModal('relay-pair-modal')">Cancel</button><button class="btn btn-primary" onclick="saveRelayPair()">Save</button></div></div></div>
     <div class="modal-overlay" id="validation-modal"><div class="modal" style="max-width:600px"><div class="modal-header"><h3 class="modal-title">Validation Results</h3><button class="modal-close" onclick="closeModal('validation-modal')">&times;</button></div><div class="modal-body" id="validation-modal-body"></div><div class="modal-footer"><button class="btn btn-primary" onclick="closeModal('validation-modal')">OK</button></div></div></div>
     <div class="modal-overlay" id="file-browser-modal">
         <div class="modal" style="max-width:600px">
@@ -250,12 +257,12 @@
             warning: '<svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 512 512"><path d="M36.57 36.57v438.86h438.86V36.57H36.57zM0 0h512v512H0V0zm274.29 109.71v182.86h-36.57V109.71h36.57zm-45.72 219.43h54.86V384h-54.86v-54.86z"/></svg>',
             info: '<svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 512 512"><path d="M36.57 36.57v438.86h438.86V36.57H36.57zM0 0h512v512H0V0zm182.86 365.71h54.85V256h-27.42v-36.57h64v146.28h54.86v36.57H182.86v-36.57zm45.71-246.86h54.86v54.86h-54.86v-54.86z"/></svg>',
         };
-        let deviceDefinitions = {}, edgeTypes = {}, appConfig = {}, graphData = { nodes: [], links: [] }, editingNodeIndex = null, network = null, selectedNodes = [];
+        let deviceDefinitions = {}, edgeTypes = {}, appConfig = {}, graphData = { nodes: [], links: [], relay_pairs: [] }, editingNodeIndex = null, editingPairIndex = null, network = null, selectedNodes = [];
         let activeView = 'all';
         let visibleLinkTypes = new Set(['volumetric', 'gas', 'thermal']);
         let clustersActive = false;
         let currentFilePath = '', currentOpenFile = null; // File browser state
-        const categoryColors = { 'Pump': '#e67e22', 'Valve': '#27ae60', 'Hotplate': '#e74c3c', 'Relay': '#9b59b6', 'Vessel': '#3498db' };
+        const categoryColors = { 'Pump': '#e67e22', 'Valve': '#27ae60', 'Hotplate': '#e74c3c', 'Relay': '#d35400', 'Vessel': '#3498db' };
         const SYSTEM_VESSEL_NAMES = new Set(['Waste Vessel', 'Gas Reservoir Vessel', 'Vacuum Reservoir Vessel']);
         const edgeColors = { 'volumetric': '#4682B4', 'gas': '#666666', 'thermal': '#DC143C' };
         document.addEventListener('DOMContentLoaded', async () => {
@@ -391,7 +398,7 @@
                 edges: { width: 2, arrows: { to: { enabled: true, scaleFactor: 0.5 } }, smooth: { type: 'cubicBezier', forceDirection: 'vertical', roundness: 0.4 }, font: { size: 10, color: '#333', face: 'Roboto Mono', strokeWidth: 2, strokeColor: '#fff' } },
                 physics: { enabled: false }, interaction: { hover: true, tooltipDelay: 100 }
             });
-            network.on('doubleClick', p => { if (p.nodes.length > 0) { if (network.isCluster(p.nodes[0])) { network.openCluster(p.nodes[0]); } else { const i = graphData.nodes.findIndex(n => n.name === p.nodes[0]); if (i !== -1) openNodeModal(graphData.nodes[i].type, i); } } });
+            network.on('doubleClick', p => { if (p.nodes.length > 0) { const nodeId = p.nodes[0]; if (network.isCluster(nodeId)) { network.openCluster(nodeId); } else { const pairIdx = graphData.relay_pairs.findIndex(pair => pair.id === nodeId); if (pairIdx !== -1) { openRelayPairModal(pairIdx); } else { const i = graphData.nodes.findIndex(n => n.name === nodeId); if (i !== -1) openNodeModal(graphData.nodes[i].type, i); } } } });
             network.on('oncontext', p => { p.event.preventDefault(); if (p.nodes.length > 0) openPortsModal(p.nodes[0]); });
             network.on('click', p => {
                 if (p.edges.length > 0 && p.nodes.length === 0) { showConnectionDetail(p.edges[0]); return; }
@@ -429,9 +436,21 @@
             document.getElementById('ports-modal-body').innerHTML = html;
             document.getElementById('ports-modal').classList.add('active');
         }
+        function getPairPartner(nodeName) {
+            for (const pair of graphData.relay_pairs) {
+                if (pair.relays[0] === nodeName) return pair.relays[1];
+                if (pair.relays[1] === nodeName) return pair.relays[0];
+            }
+            return null;
+        }
         function updatePortConnection(source, port, target) {
             graphData.links = graphData.links.filter(l => !(l.type === 'volumetric' && l.source === source && l.source_port === port));
             if (target) graphData.links.push({ type: 'volumetric', source, target, source_port: port });
+            const partner = getPairPartner(source);
+            if (partner) {
+                graphData.links = graphData.links.filter(l => !(l.type === 'volumetric' && l.source === partner && l.source_port === port));
+                if (target) graphData.links.push({ type: 'volumetric', source: partner, target, source_port: port });
+            }
             renderLinksList(); updateGraph();
         }
         function getClusterableVessels() {
@@ -491,12 +510,27 @@
                 : activeView === 'fluidic'
                 ? graphData.nodes.filter(n => deviceDefinitions[n.type]?.category !== 'Hotplate')
                 : graphData.nodes;
-            const visibleNodeNames = new Set(nodesToShow.map(n => n.name));
+            // Build relay pair lookup and compute pair node positions (midpoint of their two relays)
+            const relayToPair = {};
+            graphData.relay_pairs.forEach(pair => pair.relays.forEach(r => { relayToPair[r] = pair; }));
+            graphData.relay_pairs.forEach(pair => { const p1 = positions[pair.relays[0]], p2 = positions[pair.relays[1]]; positions[pair.id] = p1 && p2 ? { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 } : (p1 || p2 || { x: 0, y: 0 }); });
+            // Collapse paired relays into single virtual pair node
+            const pairsSeen = new Set();
+            const effectiveNodes = [];
+            nodesToShow.forEach(n => { const pair = relayToPair[n.name]; if (pair) { if (!pairsSeen.has(pair.id)) { pairsSeen.add(pair.id); effectiveNodes.push({ _isPair: true, _pair: pair, name: pair.id }); } } else { effectiveNodes.push(n); } });
+            const visibleEffectiveNames = new Set(effectiveNodes.map(n => n.name));
             const linkCounts = {};
             graphData.nodes.forEach(n => { linkCounts[n.name] = 0; });
             graphData.links.forEach(l => { if (linkCounts[l.source] !== undefined) linkCounts[l.source]++; if (linkCounts[l.target] !== undefined) linkCounts[l.target]++; });
-            const nodes = nodesToShow.map(n => { const cat = deviceDefinitions[n.type]?.category || 'Other'; const pos = positions[n.name] || { x: 0, y: 0 }; const bg = SYSTEM_VESSEL_NAMES.has(n.name) ? '#6c3483' : (n.name.includes('Vial')) ? '#888' : (categoryColors[cat] || '#666'); const count = linkCounts[n.name] || 0; const safeName = n.name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); return { id: n.name, label: count > 0 ? safeName + '\n<b>' + count + '</b>' : n.name, x: pos.x, y: pos.y, color: { background: bg, border: '#000' }, font: { color: '#fff', multi: 'html', bold: { size: 10, color: 'rgba(255,255,255,0.75)', face: 'Roboto Mono' } }, title: n.type + '\n' + Object.entries(n.settings || {}).map(([k,v]) => k + ': ' + v).join('\n') }; });
-            const edges = graphData.links.map((l, i) => ({ l, i })).filter(({ l }) => visibleLinkTypes.has(l.type) && visibleNodeNames.has(l.source) && visibleNodeNames.has(l.target)).map(({ l, i }) => { const isThermal = l.type === 'thermal'; return { id: 'link-' + i, from: l.source, to: l.target, color: { color: edgeColors[l.type] || '#666' }, label: l.source_port !== undefined ? 'p' + l.source_port : '', dashes: isThermal ? [5, 5] : false, arrows: isThermal ? { to: { enabled: false } } : { to: { enabled: true, scaleFactor: 0.5 } }, smooth: isThermal ? { enabled: false } : { type: 'cubicBezier', forceDirection: 'vertical', roundness: 0.4 } }; });
+            const nodes = effectiveNodes.map(n => {
+                if (n._isPair) { const pair = n._pair; const pos = positions[pair.id] || { x: 0, y: 0 }; return { id: pair.id, label: pair.label || pair.relays.join('\n'), x: pos.x, y: pos.y, color: { background: '#b7440a', border: '#000' }, borderDashes: [5, 4], borderWidth: 3, font: { color: '#fff' }, title: 'Relay Pair\n' + pair.relays.join('\n') }; }
+                const cat = deviceDefinitions[n.type]?.category || 'Other'; const pos = positions[n.name] || { x: 0, y: 0 }; const bg = SYSTEM_VESSEL_NAMES.has(n.name) ? '#6c3483' : (n.name.includes('Vial')) ? '#888' : (categoryColors[cat] || '#666'); const count = linkCounts[n.name] || 0; const safeName = n.name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); return { id: n.name, label: count > 0 ? safeName + '\n<b>' + count + '</b>' : n.name, x: pos.x, y: pos.y, color: { background: bg, border: '#000' }, font: { color: '#fff', multi: 'html', bold: { size: 10, color: 'rgba(255,255,255,0.75)', face: 'Roboto Mono' } }, title: n.type + '\n' + Object.entries(n.settings || {}).map(([k,v]) => k + ': ' + v).join('\n') };
+            });
+            // Remap relay refs to pair IDs, deduplicate merged edges
+            const seenEdgeKeys = new Set();
+            const edges = graphData.links.map((l, i) => ({ l, i, from: relayToPair[l.source]?.id || l.source, to: relayToPair[l.target]?.id || l.target }))
+                .filter(({ l, from, to }) => { if (!visibleLinkTypes.has(l.type) || !visibleEffectiveNames.has(from) || !visibleEffectiveNames.has(to)) return false; const key = l.type + ':' + from + ':' + to; if (seenEdgeKeys.has(key)) return false; seenEdgeKeys.add(key); return true; })
+                .map(({ l, i, from, to }) => { const isThermal = l.type === 'thermal'; return { id: 'link-' + i, from, to, color: { color: edgeColors[l.type] || '#666' }, label: l.source_port !== undefined ? 'p' + l.source_port : '', dashes: isThermal ? [5, 5] : false, arrows: isThermal ? { to: { enabled: false } } : { to: { enabled: true, scaleFactor: 0.5 } }, smooth: isThermal ? { enabled: false } : { type: 'straightCross', roundness: 0.5 } }; });
             network.setData({ nodes, edges });
             if (clustersActive) applyVesselClusters();
             network.fit({ padding: 50 });
@@ -520,7 +554,7 @@
             document.getElementById('connection-modal').classList.add('active');
         }
         function saveLinkTubeParams(idx) { graphData.links[idx].length = parseFloat(document.getElementById('edit-link-length').value) || 42.0; graphData.links[idx].diameter = parseFloat(document.getElementById('edit-link-diameter').value) || 0.008; renderLinksList(); showToast('Updated', 'success'); }
-        function deleteLinkAndClose(i) { graphData.links.splice(i, 1); closeModal('connection-modal'); renderLinksList(); updateGraph(); showToast('Deleted', 'success'); }
+        function deleteLinkAndClose(i) { deleteLink(i); closeModal('connection-modal'); showToast('Deleted', 'success'); }
         function addThermalConnection(source, target) {
             if (source === target) { showToast('Cannot self-connect', 'error'); return; }
             const srcHp = deviceDefinitions[graphData.nodes.find(n => n.name === source)?.type]?.category === 'Hotplate';
@@ -565,7 +599,72 @@
             else { graphData.nodes.push({ type, name, settings }); showToast('Added', 'success'); }
             closeModal('node-modal'); renderNodesList(); updateGraph();
         }
-        function deleteNode(i) { const name = graphData.nodes[i].name; graphData.links = graphData.links.filter(l => l.source !== name && l.target !== name); graphData.nodes.splice(i, 1); closeModal('node-modal'); renderNodesList(); renderLinksList(); updateGraph(); showToast('Deleted', 'success'); }
+        function deleteNode(i) { const name = graphData.nodes[i].name; graphData.links = graphData.links.filter(l => l.source !== name && l.target !== name); graphData.relay_pairs = graphData.relay_pairs.filter(p => !p.relays.includes(name)); graphData.nodes.splice(i, 1); closeModal('node-modal'); renderNodesList(); renderLinksList(); renderRelayPairsList(); updateGraph(); showToast('Deleted', 'success'); }
+        function renderRelayPairsList() {
+            const c = document.getElementById('relay-pairs-list');
+            document.getElementById('pair-count').textContent = graphData.relay_pairs.length;
+            if (graphData.relay_pairs.length === 0) { c.innerHTML = '<div class="empty-state"><p class="empty-state-text">No pairs defined</p></div>'; return; }
+            c.innerHTML = graphData.relay_pairs.map((pair, i) => `<div class="node-item" onclick="openRelayPairModal(${i})"><div class="node-item-header"><span class="node-item-name">${pair.label || pair.relays.join(' + ')}</span><span class="device-type-badge badge-relay">PAIR</span></div><div class="node-item-type">${pair.relays.join(', ')}</div></div>`).join('');
+        }
+        function openRelayPairModal(editIdx = null) {
+            editingPairIndex = editIdx;
+            const pair = editIdx !== null ? graphData.relay_pairs[editIdx] : null;
+            const relayNodes = graphData.nodes.filter(n => deviceDefinitions[n.type]?.category === 'Relay');
+            if (relayNodes.length < 2) { showToast('Add at least 2 relay nodes first', 'warning'); return; }
+            document.getElementById('relay-pair-modal-title').textContent = editIdx !== null ? 'Edit Relay Pair' : 'New Relay Pair';
+            const opts = relayNodes.map(n => `<option value="${n.name}">${n.name}</option>`).join('');
+            let html = `<div class="form-group"><label class="form-label">Label (optional)</label><input type="text" class="form-input" id="pair-label" value="${pair?.label || ''}" placeholder="e.g. Gas/Vacuum 1"></div><div class="form-group"><label class="form-label">Relay A <span class="required">*</span></label><select class="form-select" id="pair-relay-a">${opts}</select></div><div class="form-group"><label class="form-label">Relay B <span class="required">*</span></label><select class="form-select" id="pair-relay-b">${opts}</select></div>`;
+            if (editIdx !== null && pair) {
+                const pairSet = new Set(pair.relays);
+                const seenKeys = new Set();
+                const conns = [];
+                graphData.links.forEach((l, i) => {
+                    if (!pairSet.has(l.source)) return;
+                    const key = l.type + ':' + l.target;
+                    if (!seenKeys.has(key)) { seenKeys.add(key); conns.push({ l, i }); }
+                });
+                html += `<hr><div class="form-section-title">Connections</div>`;
+                if (conns.length === 0) { html += `<p style="color:#888;font-size:0.8rem;margin:0.25rem 0 0.75rem">No connections yet.</p>`; }
+                else { conns.forEach(({ l, i }) => { html += `<div class="connection-detail-item"><span>${l.type} → ${l.target}</span><button class="btn btn-danger btn-sm" onclick="deleteLink(${i});openRelayPairModal(${editIdx})">×</button></div>`; }); }
+                const targetOpts = '<option value="">— select target —</option>' + graphData.nodes.filter(n => !pairSet.has(n.name)).map(n => `<option value="${n.name}">${n.name}</option>`).join('');
+                html += `<div style="display:flex;gap:0.5rem;margin-top:0.5rem"><select class="form-select" id="pair-conn-target" style="flex:1">${targetOpts}</select><button class="btn btn-primary btn-sm" onclick="addPairConnection(${editIdx})">+</button></div>`;
+                html += `<hr><button class="btn btn-danger" style="width:100%" onclick="deleteRelayPair(${editIdx})">Delete Pair</button>`;
+            }
+            document.getElementById('relay-pair-modal-body').innerHTML = html;
+            if (pair) { document.getElementById('pair-relay-a').value = pair.relays[0]; document.getElementById('pair-relay-b').value = pair.relays[1]; }
+            document.getElementById('relay-pair-modal').classList.add('active');
+        }
+        function addPairConnection(pairIdx) {
+            const pair = graphData.relay_pairs[pairIdx];
+            const target = document.getElementById('pair-conn-target').value;
+            const type = 'gas';
+            if (!target) { showToast('Select a target node', 'warning'); return; }
+            pair.relays.forEach(relay => {
+                if (!graphData.links.some(l => l.type === type && l.source === relay && l.target === target))
+                    graphData.links.push({ type, source: relay, target });
+            });
+            renderLinksList(); updateGraph(); openRelayPairModal(pairIdx); showToast('Connection added', 'success');
+        }
+        function saveRelayPair() {
+            const label = document.getElementById('pair-label').value.trim();
+            const relayA = document.getElementById('pair-relay-a').value;
+            const relayB = document.getElementById('pair-relay-b').value;
+            if (relayA === relayB) { showToast('Select two different relays', 'error'); return; }
+            const id = 'pair-' + relayA + '-' + relayB;
+            const pair = { id, label, relays: [relayA, relayB] };
+            const isNew = editingPairIndex === null;
+            if (editingPairIndex !== null) { graphData.relay_pairs[editingPairIndex] = pair; } else { graphData.relay_pairs.push(pair); }
+            if (isNew) {
+                const ensureGas = (source, target) => {
+                    if (graphData.nodes.some(n => n.name === source) && !graphData.links.some(l => l.type === 'gas' && l.source === source && l.target === target))
+                        graphData.links.push({ type: 'gas', source, target });
+                };
+                ensureGas('Gas Reservoir Vessel', relayA);
+                ensureGas('Vacuum Reservoir Vessel', relayB);
+            }
+            closeModal('relay-pair-modal'); renderRelayPairsList(); renderLinksList(); updateGraph(); showToast('Relay pair saved', 'success');
+        }
+        function deleteRelayPair(idx) { graphData.relay_pairs.splice(idx, 1); closeModal('relay-pair-modal'); renderRelayPairsList(); updateGraph(); showToast('Pair deleted', 'success'); }
         function renderNodesList() {
             const c = document.getElementById('nodes-list'); document.getElementById('node-count').textContent = graphData.nodes.length;
             if (graphData.nodes.length === 0) { c.innerHTML = '<div class="empty-state"><p class="empty-state-text">No devices yet</p></div>'; return; }
@@ -588,9 +687,20 @@
             if (type === 'thermal') { if (!srcHp && !tgtHp) { showToast('Thermal needs hotplate', 'error'); return; } if (srcHp && tgtHp) { showToast('Cannot connect 2 hotplates', 'error'); return; } }
             if ((srcHp || tgtHp) && type !== 'thermal') { showToast('Hotplates only thermal', 'error'); return; }
             const link = { type, source: src, target: tgt }; if (edgeTypes[type]?.requires_port) link.source_port = port; if (edgeTypes[type]?.has_tube_params) { link.length = parseFloat(document.getElementById('link-length').value) || 42.0; link.diameter = parseFloat(document.getElementById('link-diameter').value) || 0.008; }
-            graphData.links.push(link); closeModal('link-modal'); renderLinksList(); updateGraph(); showToast('Added', 'success');
+            graphData.links.push(link);
+            const srcPartner = getPairPartner(src), tgtPartner = getPairPartner(tgt);
+            if (srcPartner && !graphData.links.some(l => l.type === type && l.source === srcPartner && l.target === tgt)) graphData.links.push({ ...link, source: srcPartner });
+            if (tgtPartner && !graphData.links.some(l => l.type === type && l.source === src && l.target === tgtPartner)) graphData.links.push({ ...link, target: tgtPartner });
+            closeModal('link-modal'); renderLinksList(); updateGraph(); showToast('Added', 'success');
         }
-        function deleteLink(i) { graphData.links.splice(i, 1); renderLinksList(); updateGraph(); }
+        function deleteLink(i) {
+            const link = graphData.links[i];
+            graphData.links.splice(i, 1);
+            const srcPartner = getPairPartner(link.source), tgtPartner = getPairPartner(link.target);
+            if (srcPartner) { const j = graphData.links.findIndex(l => l.type === link.type && l.source === srcPartner && l.target === link.target); if (j !== -1) graphData.links.splice(j, 1); }
+            if (tgtPartner) { const j = graphData.links.findIndex(l => l.type === link.type && l.source === link.source && l.target === tgtPartner); if (j !== -1) graphData.links.splice(j, 1); }
+            renderLinksList(); updateGraph();
+        }
         function renderLinksList() {
             const c = document.getElementById('links-list'); document.getElementById('link-count').textContent = graphData.links.length;
             if (graphData.links.length === 0) { c.innerHTML = '<div class="empty-state"><p class="empty-state-text">No connections yet</p></div>'; return; }
@@ -600,7 +710,7 @@
         async function handleFileLoad(e) {
             const file = e.target.files[0]; if (!file) return;
             const fd = new FormData(); fd.append('file', file);
-            try { const res = await fetch('api/load-graph', { method: 'POST', body: fd }), data = await res.json(); if (data.error) { showToast(data.error, 'error'); return; } graphData = { nodes: data.nodes || [], links: data.links || [] }; currentOpenFile = null; renderNodesList(); renderLinksList(); updateGraph(); showToast('Loaded', 'success'); } catch { showToast('Load failed', 'error'); }
+            try { const res = await fetch('api/load-graph', { method: 'POST', body: fd }), data = await res.json(); if (data.error) { showToast(data.error, 'error'); return; } graphData = { nodes: data.nodes || [], links: data.links || [], relay_pairs: data.relay_pairs || [] }; currentOpenFile = null; renderNodesList(); renderLinksList(); renderRelayPairsList(); updateGraph(); showToast('Loaded', 'success'); } catch { showToast('Load failed', 'error'); }
             e.target.value = '';
         }
         async function exportGraph() {
@@ -793,11 +903,12 @@
                 
                 // data.content contains the graph JSON
                 const content = data.content || data;
-                graphData = { nodes: content.nodes || [], links: content.links || [] };
+                graphData = { nodes: content.nodes || [], links: content.links || [], relay_pairs: content.relay_pairs || [] };
                 currentOpenFile = filepath;
                 
                 renderNodesList();
                 renderLinksList();
+                renderRelayPairsList();
                 updateGraph();
                 updateCurrentFileInfo();
                 closeModal('file-browser-modal');
