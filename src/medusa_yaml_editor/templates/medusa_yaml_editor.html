@@ -899,7 +899,7 @@ function newAction(type) {
         case 'transfer':           return { ...base, source: '', destination: '', volume_mL: '', overrides: newOverrides() };
         case 'slack_alert':        return { ...base, message: '' };
         case 'manual_intervention':return { ...base, message: '' };
-        case 'exchange_atmosphere':return { ...base, vessel: '', method: 'auto', cycles: '3', delay: '5', pump_id: '', volume_mL: '', speed: '', flush_time: '' };
+        case 'exchange_atmosphere':return { ...base, vessel: '', method: 'auto', cycles: '3', delay: '5', vacuum_time: '', pump_id: '', volume_mL: '', speed: '', flush_time: '' };
         case 'gas_connection':     return { ...base, vessel: '', refill: false, vacuum: false };
         default:                   return base;
     }
@@ -1027,10 +1027,11 @@ ${renderOverrideFields(stageId, a.id, a.overrides, 'action')}`;
 </div>`;
             break;
         case 'exchange_atmosphere': {
-            const showCycles   = a.method !== 'flush';
-            const showDelay    = a.method !== 'pump';
-            const showPump     = a.method === 'pump' || a.method === 'auto';
-            const showFlush    = a.method === 'flush' || a.method === 'auto';
+            const showCycles      = a.method !== 'flush';
+            const showDelay       = a.method !== 'pump';
+            const showVacuumTime  = a.method === 'schlenk' || a.method === 'auto';
+            const showPump        = a.method === 'pump' || a.method === 'auto';
+            const showFlush       = a.method === 'flush' || a.method === 'auto';
             bodyHtml = `
 <div class="form-row">
     <div class="form-group">
@@ -1044,7 +1045,8 @@ ${renderOverrideFields(stageId, a.id, a.overrides, 'action')}`;
         </select>
     </div>
     ${showCycles ? `<div class="form-group"><label class="form-label">Cycles</label><input class="form-input" type="number" step="1" min="1" value="${escHtml(a.cycles)}" oninput="onActionField('${stageId}','${a.id}','cycles',this.value)" placeholder="3"></div>` : ''}
-    ${showDelay  ? `<div class="form-group"><label class="form-label">Delay <span class="unit">s</span></label><input class="form-input" type="number" step="0.5" min="0" value="${escHtml(a.delay)}" oninput="onActionField('${stageId}','${a.id}','delay',this.value)" placeholder="5"></div>` : ''}
+    ${showDelay      ? `<div class="form-group"><label class="form-label">Delay <span class="unit">s</span></label><input class="form-input" type="number" step="0.5" min="0" value="${escHtml(a.delay)}" oninput="onActionField('${stageId}','${a.id}','delay',this.value)" placeholder="5"></div>` : ''}
+    ${showVacuumTime ? `<div class="form-group"><label class="form-label">Vacuum Time <span class="unit">s</span></label><input class="form-input" type="number" step="0.5" min="0" value="${escHtml(a.vacuum_time)}" oninput="onActionField('${stageId}','${a.id}','vacuum_time',this.value)" placeholder="= delay"></div>` : ''}
 </div>
 ${showPump ? `<div class="form-row">
     <div class="form-group"><label class="form-label">Pump ID <span class="form-hint" style="font-weight:400">(optional)</span></label><input class="form-input" value="${escHtml(a.pump_id)}" oninput="onActionField('${stageId}','${a.id}','pump_id',this.value)" placeholder="inherited"></div>
@@ -1535,9 +1537,10 @@ function buildActionObject(a) {
         case 'exchange_atmosphere':
             obj.vessel = a.vessel;
             obj.method = a.method || 'auto';
-            if (a.method !== 'flush' && a.cycles !== '')    obj.cycles     = parseInt(a.cycles);
-            if (a.method !== 'pump'  && a.delay !== '')     obj.delay      = Number(a.delay);
-            if (a.pump_id)                                  obj.pump_id    = a.pump_id;
+            if (a.method !== 'flush' && a.cycles !== '')                          obj.cycles      = parseInt(a.cycles);
+            if (a.method !== 'pump'  && a.delay !== '')                           obj.delay       = Number(a.delay);
+            if ((a.method === 'schlenk' || a.method === 'auto') && a.vacuum_time !== '') obj.vacuum_time = Number(a.vacuum_time);
+            if (a.pump_id)                                                        obj.pump_id     = a.pump_id;
             if (a.volume_mL !== '')                         obj.volume_mL  = Number(a.volume_mL);
             if (a.speed !== '')                             obj.speed      = Number(a.speed);
             if (a.flush_time !== '')                        obj.flush_time = Number(a.flush_time);
@@ -1824,7 +1827,7 @@ function loadAction(a) {
         case 'manual_intervention':
             return { ...base, message: a.message || '' };
         case 'exchange_atmosphere':
-            return { ...base, vessel: a.vessel || '', method: a.method || 'auto', cycles: a.cycles != null ? String(a.cycles) : '3', delay: a.delay != null ? String(a.delay) : '5', pump_id: a.pump_id || '', volume_mL: a.volume_mL != null ? String(a.volume_mL) : '', speed: a.speed != null ? String(a.speed) : '', flush_time: a.flush_time != null ? String(a.flush_time) : '' };
+            return { ...base, vessel: a.vessel || '', method: a.method || 'auto', cycles: a.cycles != null ? String(a.cycles) : '3', delay: a.delay != null ? String(a.delay) : '5', vacuum_time: a.vacuum_time != null ? String(a.vacuum_time) : '', pump_id: a.pump_id || '', volume_mL: a.volume_mL != null ? String(a.volume_mL) : '', speed: a.speed != null ? String(a.speed) : '', flush_time: a.flush_time != null ? String(a.flush_time) : '' };
         case 'gas_connection':
             return { ...base, vessel: a.vessel || '', refill: !!a.refill, vacuum: !!a.vacuum };
         default:

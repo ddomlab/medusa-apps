@@ -347,7 +347,14 @@ actions:
         visibility: optional
         default: 5
         units: s
-        description: "Hold time per evacuation/refill step (schlenk/flush)."
+        description: "Hold time per gas refill step (schlenk/flush)."
+
+      - field: vacuum_time
+        type: float
+        visibility: optional
+        default: null
+        units: s
+        description: "Hold time per vacuum step (schlenk only). Defaults to delay if omitted."
 
       - field: pump_id
         type: string
