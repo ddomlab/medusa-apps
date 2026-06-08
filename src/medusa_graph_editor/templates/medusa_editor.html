@@ -62,9 +62,15 @@
         .link-type-thermal { border-color: #DC143C; color: #DC143C; background: rgba(220, 20, 60, 0.1); }
         .link-path { font-size: 0.8125rem; color: #555; margin-top: 0.375rem; }
         .link-params { font-size: 0.75rem; color: #888; margin-top: 0.2rem; }
-        .graph-container { background: #f5f5f5; position: relative; border-left: 3px solid #000; border-right: 3px solid #000; height: calc(100vh - 65px); overflow: hidden; }
-        .graph-wrapper { width: 100%; height: 100%; position: relative; }
+        .graph-container { background: #f5f5f5; position: relative; border-left: 3px solid #000; border-right: 3px solid #000; height: calc(100vh - 65px); overflow: hidden; display: flex; flex-direction: column; }
+        .view-strip { display: flex; background: #fff; border-bottom: 2px solid #000; flex-shrink: 0; }
+        .view-btn { font-family: "Roboto Mono", monospace; font-size: 0.8rem; font-weight: 700; padding: 0.5rem 1.25rem; border: none; border-right: 2px solid #000; cursor: pointer; background: #f0f0f0; color: #555; transition: all 0.15s; }
+        .view-btn:last-child { border-right: none; }
+        .view-btn:hover { background: #e8e8e8; color: #111; }
+        .view-btn.active { background: #000; color: #fff; }
+        .graph-wrapper { flex: 1; position: relative; overflow: hidden; }
         #graph-canvas { width: 100%; height: 100%; position: absolute; top: 0; left: 0; }
+        .edge-badge { font-size: 0.6rem; font-weight: 700; padding: 0.1em 0.4em; border: 1px solid; margin-left: auto; }
         .graph-legend { position: absolute; bottom: 1rem; left: 1rem; background: #fff; border: 2px solid #000; padding: 1rem; font-size: 0.75rem; box-shadow: 4px 4px 0 #888; max-width: 200px; }
         .legend-title { font-weight: 700; margin-bottom: 0.5rem; color: #333; border-bottom: 1px solid #ccc; padding-bottom: 0.25rem; }
         .legend-item { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem; }
@@ -159,6 +165,12 @@
             <div class="panel-content" id="device-palette"></div>
         </aside>
         <section class="graph-container">
+            <div class="view-strip">
+                <button class="view-btn active" id="view-btn-all" onclick="switchView('all')">All</button>
+                <button class="view-btn" id="view-btn-fluidic" onclick="switchView('fluidic')">Fluidic</button>
+                <button class="view-btn" id="view-btn-gas" onclick="switchView('gas')">Gas Distribution</button>
+                <button class="view-btn" id="view-btn-hotplates" onclick="switchView('hotplates')">Hotplates</button>
+            </div>
             <div class="graph-wrapper"><div id="graph-canvas"></div></div>
             <div class="graph-legend" id="graph-legend">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem">
@@ -174,9 +186,9 @@
                     <div class="legend-item"><div class="legend-dot" style="background:#3498db"></div><span>Vessel</span></div>
                     <div class="legend-item"><div class="legend-dot" style="background:#888"></div><span>Vial</span></div>
                     <div class="legend-title" style="margin-top:0.75rem">EDGES</div>
-                    <div class="legend-item"><div class="legend-line" style="background:#4682B4"></div><span>Volumetric</span></div>
-                    <div class="legend-item"><div class="legend-line" style="background:#666"></div><span>Gas</span></div>
-                    <div class="legend-item"><div class="legend-line" style="background:#DC143C"></div><span>Thermal</span></div>
+                    <div class="legend-item"><div class="legend-line" style="background:#4682B4"></div><span>Volumetric</span><span id="badge-volumetric" class="edge-badge" style="display:none;border-color:#4682B4;color:#4682B4;background:rgba(70,130,180,0.1)"></span></div>
+                    <div class="legend-item"><div class="legend-line" style="background:#666"></div><span>Gas</span><span id="badge-gas" class="edge-badge" style="display:none;border-color:#666;color:#555;background:rgba(102,102,102,0.1)"></span></div>
+                    <div class="legend-item"><div class="legend-line" style="background:#DC143C"></div><span>Thermal</span><span id="badge-thermal" class="edge-badge" style="display:none;border-color:#DC143C;color:#DC143C;background:rgba(220,20,60,0.1)"></span></div>
                     <div class="legend-title" style="margin-top:0.75rem">SHORTCUTS</div>
                     <div style="font-size:0.65rem;color:#666">Dbl-click: edit node<br>Click edge: details<br>Shift+click 2: connect<br>Ctrl+click 2: thermal<br>Ctrl+S: save</div>
                     <button class="btn btn-sm" style="width:100%;margin-top:0.75rem;font-size:0.7rem" onclick="relayoutGraph()">Re-layout</button>
@@ -235,6 +247,8 @@
             info: '<svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 512 512"><path d="M36.57 36.57v438.86h438.86V36.57H36.57zM0 0h512v512H0V0zm182.86 365.71h54.85V256h-27.42v-36.57h64v146.28h54.86v36.57H182.86v-36.57zm45.71-246.86h54.86v54.86h-54.86v-54.86z"/></svg>',
         };
         let deviceDefinitions = {}, edgeTypes = {}, appConfig = {}, graphData = { nodes: [], links: [] }, editingNodeIndex = null, network = null, selectedNodes = [];
+        let activeView = 'all';
+        let visibleLinkTypes = new Set(['volumetric', 'gas', 'thermal']);
         let currentFilePath = '', currentOpenFile = null; // File browser state
         const categoryColors = { 'Pump': '#e67e22', 'Valve': '#27ae60', 'Hotplate': '#e74c3c', 'Relay': '#9b59b6', 'Vessel': '#3498db' };
         const edgeColors = { 'volumetric': '#4682B4', 'gas': '#666666', 'thermal': '#DC143C' };
@@ -312,6 +326,23 @@
         }
         function toggleAccordion(h) { h.classList.toggle('active'); h.nextElementSibling.classList.toggle('active'); }
         function toggleLegend() { const c = document.getElementById('legend-content'), b = document.getElementById('legend-toggle'); c.style.display = c.style.display === 'none' ? 'block' : 'none'; b.textContent = c.style.display === 'none' ? '+' : '−'; }
+        function switchView(view) {
+            activeView = view;
+            if (view === 'all')       visibleLinkTypes = new Set(['volumetric', 'gas', 'thermal']);
+            else if (view === 'fluidic')   visibleLinkTypes = new Set(['volumetric']);
+            else if (view === 'gas')       visibleLinkTypes = new Set(['gas']);
+            else if (view === 'hotplates') visibleLinkTypes = new Set(['thermal']);
+            document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active'));
+            const btn = document.getElementById('view-btn-' + view); if (btn) btn.classList.add('active');
+            updateGraph();
+        }
+        function updateEdgeBadges() {
+            ['volumetric', 'gas', 'thermal'].forEach(type => {
+                const badge = document.getElementById('badge-' + type); if (!badge) return;
+                if (!visibleLinkTypes.has(type)) { const n = graphData.links.filter(l => l.type === type).length; badge.textContent = n; badge.style.display = n > 0 ? '' : 'none'; }
+                else badge.style.display = 'none';
+            });
+        }
         function initGraph() {
             const container = document.getElementById('graph-canvas');
             network = new vis.Network(container, { nodes: [], edges: [] }, {
@@ -375,11 +406,29 @@
             return positions;
         }
         function updateGraph() {
-            if (graphData.nodes.length === 0) { network.setData({ nodes: [], edges: [] }); return; }
+            if (graphData.nodes.length === 0) { network.setData({ nodes: [], edges: [] }); updateEdgeBadges(); return; }
             const positions = computeDagreLayout();
-            const nodes = graphData.nodes.map(n => { const cat = deviceDefinitions[n.type]?.category || 'Other'; const pos = positions[n.name] || { x: 0, y: 0 }; const bg = (n.name.includes('Vial')) ? '#888' : (categoryColors[cat] || '#666'); return { id: n.name, label: n.name, x: pos.x, y: pos.y, color: { background: bg, border: '#000' }, font: { color: '#fff' }, title: n.type + '\n' + Object.entries(n.settings || {}).map(([k,v]) => k + ': ' + v).join('\n') }; });
-            const edges = graphData.links.map((l, i) => { const isThermal = l.type === 'thermal'; return { id: 'link-' + i, from: l.source, to: l.target, color: { color: edgeColors[l.type] || '#666' }, label: l.source_port !== undefined ? 'p' + l.source_port : '', dashes: isThermal ? [5, 5] : false, arrows: isThermal ? { to: { enabled: false } } : { to: { enabled: true, scaleFactor: 0.5 } }, smooth: isThermal ? { enabled: false } : { type: 'cubicBezier', forceDirection: 'vertical', roundness: 0.4 } }; });
+            const nodesToShow = activeView === 'gas'
+                ? graphData.nodes.filter(n => {
+                    if (deviceDefinitions[n.type]?.category === 'Relay') return true;
+                    return graphData.links.some(l => l.type === 'gas' && (l.source === n.name || l.target === n.name));
+                  })
+                : activeView === 'hotplates'
+                ? graphData.nodes.filter(n => {
+                    if (deviceDefinitions[n.type]?.category === 'Hotplate') return true;
+                    return graphData.links.some(l => l.type === 'thermal' && (l.source === n.name || l.target === n.name));
+                  })
+                : activeView === 'fluidic'
+                ? graphData.nodes.filter(n => deviceDefinitions[n.type]?.category !== 'Hotplate')
+                : graphData.nodes;
+            const visibleNodeNames = new Set(nodesToShow.map(n => n.name));
+            const linkCounts = {};
+            graphData.nodes.forEach(n => { linkCounts[n.name] = 0; });
+            graphData.links.forEach(l => { if (linkCounts[l.source] !== undefined) linkCounts[l.source]++; if (linkCounts[l.target] !== undefined) linkCounts[l.target]++; });
+            const nodes = nodesToShow.map(n => { const cat = deviceDefinitions[n.type]?.category || 'Other'; const pos = positions[n.name] || { x: 0, y: 0 }; const bg = (n.name.includes('Vial')) ? '#888' : (categoryColors[cat] || '#666'); const count = linkCounts[n.name] || 0; const safeName = n.name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); return { id: n.name, label: count > 0 ? safeName + '\n<b>' + count + '</b>' : n.name, x: pos.x, y: pos.y, color: { background: bg, border: '#000' }, font: { color: '#fff', multi: 'html', bold: { size: 10, color: 'rgba(255,255,255,0.75)', face: 'Roboto Mono' } }, title: n.type + '\n' + Object.entries(n.settings || {}).map(([k,v]) => k + ': ' + v).join('\n') }; });
+            const edges = graphData.links.map((l, i) => ({ l, i })).filter(({ l }) => visibleLinkTypes.has(l.type) && visibleNodeNames.has(l.source) && visibleNodeNames.has(l.target)).map(({ l, i }) => { const isThermal = l.type === 'thermal'; return { id: 'link-' + i, from: l.source, to: l.target, color: { color: edgeColors[l.type] || '#666' }, label: l.source_port !== undefined ? 'p' + l.source_port : '', dashes: isThermal ? [5, 5] : false, arrows: isThermal ? { to: { enabled: false } } : { to: { enabled: true, scaleFactor: 0.5 } }, smooth: isThermal ? { enabled: false } : { type: 'cubicBezier', forceDirection: 'vertical', roundness: 0.4 } }; });
             network.setData({ nodes, edges }); network.fit({ padding: 50 });
+            updateEdgeBadges();
         }
         function relayoutGraph() { updateGraph(); showToast('Layout refreshed', 'info'); }
         function showConnectionDetail(edgeId) {
