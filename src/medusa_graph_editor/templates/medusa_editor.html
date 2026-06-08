@@ -66,6 +66,8 @@
         .view-strip { display: flex; background: #fff; border-bottom: 2px solid #000; flex-shrink: 0; }
         .view-btn { font-family: "Roboto Mono", monospace; font-size: 0.8rem; font-weight: 700; padding: 0.5rem 1.25rem; border: none; border-right: 2px solid #000; cursor: pointer; background: #f0f0f0; color: #555; transition: all 0.15s; }
         .view-btn:last-child { border-right: none; }
+        .view-btn.compact-toggle { margin-left: auto; border-left: 2px solid #000; border-right: none; }
+        .view-btn.compact-toggle.active { background: #444; color: #fff; }
         .view-btn:hover { background: #e8e8e8; color: #111; }
         .view-btn.active { background: #000; color: #fff; }
         .graph-wrapper { flex: 1; position: relative; overflow: hidden; }
@@ -170,6 +172,7 @@
                 <button class="view-btn" id="view-btn-fluidic" onclick="switchView('fluidic')">Fluidic</button>
                 <button class="view-btn" id="view-btn-gas" onclick="switchView('gas')">Gas Distribution</button>
                 <button class="view-btn" id="view-btn-hotplates" onclick="switchView('hotplates')">Hotplates</button>
+                <button class="view-btn compact-toggle" id="view-btn-compact" onclick="switchCompact()">Compact</button>
             </div>
             <div class="graph-wrapper"><div id="graph-canvas"></div></div>
             <div class="graph-legend" id="graph-legend">
@@ -184,6 +187,7 @@
                     <div class="legend-item"><div class="legend-dot" style="background:#e74c3c"></div><span>Hotplate</span></div>
                     <div class="legend-item"><div class="legend-dot" style="background:#9b59b6"></div><span>Relay</span></div>
                     <div class="legend-item"><div class="legend-dot" style="background:#3498db"></div><span>Vessel</span></div>
+                    <div class="legend-item"><div class="legend-dot" style="background:#6c3483"></div><span>System Vessel</span></div>
                     <div class="legend-item"><div class="legend-dot" style="background:#888"></div><span>Vial</span></div>
                     <div class="legend-title" style="margin-top:0.75rem">EDGES</div>
                     <div class="legend-item"><div class="legend-line" style="background:#4682B4"></div><span>Volumetric</span><span id="badge-volumetric" class="edge-badge" style="display:none;border-color:#4682B4;color:#4682B4;background:rgba(70,130,180,0.1)"></span></div>
@@ -249,8 +253,10 @@
         let deviceDefinitions = {}, edgeTypes = {}, appConfig = {}, graphData = { nodes: [], links: [] }, editingNodeIndex = null, network = null, selectedNodes = [];
         let activeView = 'all';
         let visibleLinkTypes = new Set(['volumetric', 'gas', 'thermal']);
+        let clustersActive = false;
         let currentFilePath = '', currentOpenFile = null; // File browser state
         const categoryColors = { 'Pump': '#e67e22', 'Valve': '#27ae60', 'Hotplate': '#e74c3c', 'Relay': '#9b59b6', 'Vessel': '#3498db' };
+        const SYSTEM_VESSEL_NAMES = new Set(['Waste Vessel', 'Gas Reservoir Vessel', 'Vacuum Reservoir Vessel']);
         const edgeColors = { 'volumetric': '#4682B4', 'gas': '#666666', 'thermal': '#DC143C' };
         document.addEventListener('DOMContentLoaded', async () => {
             await loadDefinitions(); await loadConfig(); renderDevicePalette(); initGraph();
@@ -336,6 +342,41 @@
             const btn = document.getElementById('view-btn-' + view); if (btn) btn.classList.add('active');
             updateGraph();
         }
+        function switchCompact() {
+            clustersActive = !clustersActive;
+            const btn = document.getElementById('view-btn-compact');
+            if (btn) btn.classList.toggle('active', clustersActive);
+            updateGraph();
+        }
+        function applyVesselClusters() {
+            // Build hub→vessels map for clustering (same logic as getClusterableVessels but keyed by hub)
+            const vesselHubs = {};
+            graphData.nodes.forEach(n => {
+                if (deviceDefinitions[n.type]?.category !== 'Vessel') return;
+                vesselHubs[n.name] = graphData.links
+                    .filter(l => l.type === 'volumetric' && (l.source === n.name || l.target === n.name))
+                    .map(l => l.source === n.name ? l.target : l.source)
+                    .filter(name => { const nd = graphData.nodes.find(x => x.name === name); return deviceDefinitions[nd?.type]?.category !== 'Vessel'; });
+            });
+            const hubVessels = {};
+            Object.entries(vesselHubs).forEach(([vessel, hubs]) => { if (hubs.length === 1) { if (!hubVessels[hubs[0]]) hubVessels[hubs[0]] = []; hubVessels[hubs[0]].push(vessel); } });
+            Object.entries(hubVessels).forEach(([hub, vessels]) => {
+                if (vessels.length < 2) return;
+                const vesselSet = new Set(vessels);
+                network.cluster({
+                    joinCondition: n => vesselSet.has(n.id),
+                    clusterNodeProperties: {
+                        id: 'cluster-' + hub,
+                        label: vessels.length + ' vessels',
+                        shape: 'box',
+                        color: { background: '#888', border: '#555', borderWidth: 2 },
+                        borderDashes: [5, 4],
+                        font: { color: '#fff', size: 13 },
+                        title: vessels.join('\n')
+                    }
+                });
+            });
+        }
         function updateEdgeBadges() {
             ['volumetric', 'gas', 'thermal'].forEach(type => {
                 const badge = document.getElementById('badge-' + type); if (!badge) return;
@@ -350,7 +391,7 @@
                 edges: { width: 2, arrows: { to: { enabled: true, scaleFactor: 0.5 } }, smooth: { type: 'cubicBezier', forceDirection: 'vertical', roundness: 0.4 }, font: { size: 10, color: '#333', face: 'Roboto Mono', strokeWidth: 2, strokeColor: '#fff' } },
                 physics: { enabled: false }, interaction: { hover: true, tooltipDelay: 100 }
             });
-            network.on('doubleClick', p => { if (p.nodes.length > 0) { const i = graphData.nodes.findIndex(n => n.name === p.nodes[0]); if (i !== -1) openNodeModal(graphData.nodes[i].type, i); } });
+            network.on('doubleClick', p => { if (p.nodes.length > 0) { if (network.isCluster(p.nodes[0])) { network.openCluster(p.nodes[0]); } else { const i = graphData.nodes.findIndex(n => n.name === p.nodes[0]); if (i !== -1) openNodeModal(graphData.nodes[i].type, i); } } });
             network.on('oncontext', p => { p.event.preventDefault(); if (p.nodes.length > 0) openPortsModal(p.nodes[0]); });
             network.on('click', p => {
                 if (p.edges.length > 0 && p.nodes.length === 0) { showConnectionDetail(p.edges[0]); return; }
@@ -393,21 +434,50 @@
             if (target) graphData.links.push({ type: 'volumetric', source, target, source_port: port });
             renderLinksList(); updateGraph();
         }
-        function computeDagreLayout() {
-            const g = new dagre.graphlib.Graph(); g.setGraph({ rankdir: 'TB', nodesep: 60, ranksep: 80, marginx: 40, marginy: 40 }); g.setDefaultEdgeLabel(() => ({}));
+        function getClusterableVessels() {
+            const vesselHubs = {};
+            graphData.nodes.forEach(n => {
+                if (deviceDefinitions[n.type]?.category !== 'Vessel') return;
+                vesselHubs[n.name] = graphData.links
+                    .filter(l => l.type === 'volumetric' && (l.source === n.name || l.target === n.name))
+                    .map(l => l.source === n.name ? l.target : l.source)
+                    .filter(name => { const nd = graphData.nodes.find(x => x.name === name); return deviceDefinitions[nd?.type]?.category !== 'Vessel'; });
+            });
+            const hubVessels = {};
+            Object.entries(vesselHubs).forEach(([vessel, hubs]) => { if (hubs.length === 1) { if (!hubVessels[hubs[0]]) hubVessels[hubs[0]] = []; hubVessels[hubs[0]].push(vessel); } });
+            const clusterable = new Set();
+            Object.entries(hubVessels).forEach(([, vessels]) => { if (vessels.length >= 2) vessels.forEach(v => clusterable.add(v)); });
+            return clusterable;
+        }
+        function computeDagreLayout(excludeNames = null) {
+            const compact = excludeNames !== null;
+            const g = new dagre.graphlib.Graph(); g.setGraph({ rankdir: 'TB', nodesep: compact ? 20 : 60, ranksep: compact ? 30 : 80, marginx: 40, marginy: 40 }); g.setDefaultEdgeLabel(() => ({}));
             const thermalGroups = {};
             graphData.nodes.forEach(n => { if (deviceDefinitions[n.type]?.category === 'Hotplate') { thermalGroups[n.name] = graphData.links.filter(l => l.type === 'thermal' && (l.source === n.name || l.target === n.name)).map(l => l.source === n.name ? l.target : l.source); } });
-            graphData.nodes.forEach(n => g.setNode(n.name, { width: Math.max(80, n.name.length * 9 + 20), height: 36 }));
-            graphData.links.filter(l => l.type !== 'thermal').forEach(l => g.setEdge(l.source, l.target));
+            const layoutNodes = excludeNames ? graphData.nodes.filter(n => !excludeNames.has(n.name)) : graphData.nodes;
+            layoutNodes.forEach(n => g.setNode(n.name, { width: Math.max(80, n.name.length * 9 + 20), height: 36 }));
+            graphData.links.filter(l => l.type !== 'thermal' && (!excludeNames || (!excludeNames.has(l.source) && !excludeNames.has(l.target)))).forEach(l => g.setEdge(l.source, l.target));
             dagre.layout(g);
             const positions = {};
             g.nodes().forEach(id => { const node = g.node(id); if (node) positions[id] = { x: node.x, y: node.y }; });
-            Object.entries(thermalGroups).forEach(([hp, vessels]) => { if (vessels.length > 0) { const maxY = Math.max(...vessels.map(v => positions[v]?.y || 0)); vessels.forEach(v => { if (positions[v]) positions[v].y = maxY; }); const avgX = vessels.reduce((s, v) => s + (positions[v]?.x || 0), 0) / vessels.length; positions[hp] = { x: avgX, y: maxY + 80 }; } });
+            const sysInGraph = [...SYSTEM_VESSEL_NAMES].filter(name => positions[name]);
+            if (sysInGraph.length > 0) { const minY = Math.min(...Object.values(positions).map(p => p.y)); sysInGraph.forEach(name => { positions[name].y = minY - 100; }); }
+            Object.entries(thermalGroups).forEach(([hp, vessels]) => { const vis = vessels.filter(v => positions[v]); if (vis.length > 0) { const maxY = Math.max(...vis.map(v => positions[v].y)); vis.forEach(v => { positions[v].y = maxY; }); const avgX = vis.reduce((s, v) => s + positions[v].x, 0) / vis.length; positions[hp] = { x: avgX, y: maxY + 80 }; } });
             return positions;
         }
         function updateGraph() {
             if (graphData.nodes.length === 0) { network.setData({ nodes: [], edges: [] }); updateEdgeBadges(); return; }
-            const positions = computeDagreLayout();
+            const clusterableVessels = clustersActive ? getClusterableVessels() : null;
+            const positions = computeDagreLayout(clusterableVessels);
+            if (clusterableVessels) {
+                clusterableVessels.forEach(vesselName => {
+                    if (!positions[vesselName]) {
+                        const link = graphData.links.find(l => l.type === 'volumetric' && (l.source === vesselName || l.target === vesselName));
+                        const hubName = link ? (link.source === vesselName ? link.target : link.source) : null;
+                        positions[vesselName] = hubName && positions[hubName] ? { x: positions[hubName].x, y: positions[hubName].y + 80 } : { x: 0, y: 0 };
+                    }
+                });
+            }
             const nodesToShow = activeView === 'gas'
                 ? graphData.nodes.filter(n => {
                     if (deviceDefinitions[n.type]?.category === 'Relay') return true;
@@ -425,9 +495,11 @@
             const linkCounts = {};
             graphData.nodes.forEach(n => { linkCounts[n.name] = 0; });
             graphData.links.forEach(l => { if (linkCounts[l.source] !== undefined) linkCounts[l.source]++; if (linkCounts[l.target] !== undefined) linkCounts[l.target]++; });
-            const nodes = nodesToShow.map(n => { const cat = deviceDefinitions[n.type]?.category || 'Other'; const pos = positions[n.name] || { x: 0, y: 0 }; const bg = (n.name.includes('Vial')) ? '#888' : (categoryColors[cat] || '#666'); const count = linkCounts[n.name] || 0; const safeName = n.name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); return { id: n.name, label: count > 0 ? safeName + '\n<b>' + count + '</b>' : n.name, x: pos.x, y: pos.y, color: { background: bg, border: '#000' }, font: { color: '#fff', multi: 'html', bold: { size: 10, color: 'rgba(255,255,255,0.75)', face: 'Roboto Mono' } }, title: n.type + '\n' + Object.entries(n.settings || {}).map(([k,v]) => k + ': ' + v).join('\n') }; });
+            const nodes = nodesToShow.map(n => { const cat = deviceDefinitions[n.type]?.category || 'Other'; const pos = positions[n.name] || { x: 0, y: 0 }; const bg = SYSTEM_VESSEL_NAMES.has(n.name) ? '#6c3483' : (n.name.includes('Vial')) ? '#888' : (categoryColors[cat] || '#666'); const count = linkCounts[n.name] || 0; const safeName = n.name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); return { id: n.name, label: count > 0 ? safeName + '\n<b>' + count + '</b>' : n.name, x: pos.x, y: pos.y, color: { background: bg, border: '#000' }, font: { color: '#fff', multi: 'html', bold: { size: 10, color: 'rgba(255,255,255,0.75)', face: 'Roboto Mono' } }, title: n.type + '\n' + Object.entries(n.settings || {}).map(([k,v]) => k + ': ' + v).join('\n') }; });
             const edges = graphData.links.map((l, i) => ({ l, i })).filter(({ l }) => visibleLinkTypes.has(l.type) && visibleNodeNames.has(l.source) && visibleNodeNames.has(l.target)).map(({ l, i }) => { const isThermal = l.type === 'thermal'; return { id: 'link-' + i, from: l.source, to: l.target, color: { color: edgeColors[l.type] || '#666' }, label: l.source_port !== undefined ? 'p' + l.source_port : '', dashes: isThermal ? [5, 5] : false, arrows: isThermal ? { to: { enabled: false } } : { to: { enabled: true, scaleFactor: 0.5 } }, smooth: isThermal ? { enabled: false } : { type: 'cubicBezier', forceDirection: 'vertical', roundness: 0.4 } }; });
-            network.setData({ nodes, edges }); network.fit({ padding: 50 });
+            network.setData({ nodes, edges });
+            if (clustersActive) applyVesselClusters();
+            network.fit({ padding: 50 });
             updateEdgeBadges();
         }
         function relayoutGraph() { updateGraph(); showToast('Layout refreshed', 'info'); }
