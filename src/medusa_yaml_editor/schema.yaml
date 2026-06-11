@@ -316,6 +316,7 @@ actions:
         type: string
         visibility: required
         description: "Instructions displayed to the operator at the pause prompt."
+
   - action: delay
     description: "Hold for a specified duration before proceeding to the next action."
     fields:
@@ -323,6 +324,7 @@ actions:
         type: string
         visibility: required
         description: "Duration to hold (e.g: 5s, 10m, 1h30m).\nMake sure that delay will not cause the stage to overlap with the next stage, as stages are executed sequentially and an overlap may cause an error"
+        
   - action: exchange_atmosphere
     description: "High-level atmosphere exchange (atmos_change). Supports schlenk, pump-driven, and flush strategies."
     fields:
