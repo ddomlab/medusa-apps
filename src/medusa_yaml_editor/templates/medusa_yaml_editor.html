@@ -115,6 +115,7 @@
         .badge-slack     { border-color: #9b59b6; color: #9b59b6; background: rgba(155,89,182,0.08); }
         .badge-manual    { border-color: #e67e22; color: #e67e22; background: rgba(230,126,34,0.08); }
         .badge-gas       { border-color: #666; color: #555; background: rgba(102,102,102,0.08); }
+        .badge-delay     { border-color: #607d8b; color: #607d8b; background: rgba(96,125,139,0.08); }
         .badge-tbd       { border-color: #aaa; color: #aaa; background: #f8f8f8; }
         .action-body { padding: 0.875rem; }
 
@@ -820,6 +821,7 @@ function renderStageCard(s, idx, isOutOfOrder = false) {
         <option value="transfer">transfer</option>
         <option value="slack_alert">slack_alert</option>
         <option value="manual_intervention">manual_intervention</option>
+        <option value="delay">delay</option>
         <option value="exchange_atmosphere">exchange_atmosphere</option>
         <option value="gas_connection">gas_connection</option>`;
 
@@ -899,6 +901,7 @@ function newAction(type) {
         case 'transfer':           return { ...base, source: '', destination: '', volume_mL: '', overrides: newOverrides() };
         case 'slack_alert':        return { ...base, message: '' };
         case 'manual_intervention':return { ...base, message: '' };
+        case 'delay':              return { ...base, duration: '' };
         case 'exchange_atmosphere':return { ...base, vessel: '', method: 'auto', cycles: '3', delay: '5', vacuum_time: '', pump_id: '', volume_mL: '', speed: '', flush_time: '' };
         case 'gas_connection':     return { ...base, vessel: '', refill: false, vacuum: false };
         default:                   return base;
@@ -972,8 +975,8 @@ function renderActionItem(stageId, a, idx, total) {
     const badgeClass = {
         execute_treatment: 'badge-execute', heat_stir: 'badge-heat_stir',
         transfer: 'badge-transfer', slack_alert: 'badge-slack',
-        manual_intervention: 'badge-manual', exchange_atmosphere: 'badge-gas',
-        gas_connection: 'badge-gas'
+        manual_intervention: 'badge-manual', delay: 'badge-delay',
+        exchange_atmosphere: 'badge-gas', gas_connection: 'badge-gas'
     }[a.type] || 'badge-tbd';
 
     let bodyHtml = '';
@@ -1024,6 +1027,14 @@ ${renderOverrideFields(stageId, a.id, a.overrides, 'action')}`;
     <label class="form-label">Message <span class="req">*</span></label>
     <input class="form-input" value="${escHtml(a.message)}" oninput="onActionField('${stageId}','${a.id}','message',this.value)" placeholder="${a.type === 'slack_alert' ? 'Slack message text' : 'Instructions for operator'}">
     ${a.type === 'manual_intervention' ? '<div class="form-hint">Experiment will pause and wait for keyboard confirmation.</div>' : ''}
+</div>`;
+            break;
+        case 'delay':
+            bodyHtml = `
+<div class="form-group">
+    <label class="form-label">Duration <span class="req">*</span></label>
+    <input class="form-input" value="${escHtml(a.duration)}" oninput="onActionField('${stageId}','${a.id}','duration',this.value)" placeholder="e.g. 5s, 10m, 1h30m">
+    <div class="form-hint">Stage time will advance by this amount. Ensure it does not cause the stage to overlap with the next.</div>
 </div>`;
             break;
         case 'exchange_atmosphere': {
@@ -1534,6 +1545,9 @@ function buildActionObject(a) {
         case 'manual_intervention':
             obj.message = a.message;
             break;
+        case 'delay':
+            obj.duration = a.duration;
+            break;
         case 'exchange_atmosphere':
             obj.vessel = a.vessel;
             obj.method = a.method || 'auto';
@@ -1826,6 +1840,8 @@ function loadAction(a) {
         case 'slack_alert':
         case 'manual_intervention':
             return { ...base, message: a.message || '' };
+        case 'delay':
+            return { ...base, duration: a.duration || '' };
         case 'exchange_atmosphere':
             return { ...base, vessel: a.vessel || '', method: a.method || 'auto', cycles: a.cycles != null ? String(a.cycles) : '3', delay: a.delay != null ? String(a.delay) : '5', vacuum_time: a.vacuum_time != null ? String(a.vacuum_time) : '', pump_id: a.pump_id || '', volume_mL: a.volume_mL != null ? String(a.volume_mL) : '', speed: a.speed != null ? String(a.speed) : '', flush_time: a.flush_time != null ? String(a.flush_time) : '' };
         case 'gas_connection':
