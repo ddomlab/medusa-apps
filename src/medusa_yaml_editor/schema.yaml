@@ -145,6 +145,21 @@ metadata:
     section: ~
     description: "Experimental!"
 
+  - field: transfer_multiplier
+    type: float
+    visibility: optional
+    default: 1.0
+    section: ~
+    description: "Calibration multiplier applied to all transfer volumes."
+
+  - field: transfer_offset
+    type: float
+    visibility: optional
+    default: 0.0
+    units: mL
+    section: ~
+    description: "Calibration offset added to all transfer volumes."
+
 # =============================================================================
 # EXPERIMENT STAGES
 # =============================================================================
@@ -301,6 +316,19 @@ actions:
         visibility: optional
         default: inherited
         description: "Override dead volume consideration for this transfer."
+
+      - field: transfer_multiplier
+        type: float
+        visibility: optional
+        default: inherited
+        description: "Override calibration multiplier for this transfer."
+
+      - field: transfer_offset
+        type: float
+        visibility: optional
+        default: inherited
+        units: mL
+        description: "Override calibration offset for this transfer."
 
   - action: slack_alert
     description: "Send a Slack message."
@@ -524,6 +552,19 @@ treatment:
     visibility: optional
     default: inherited
     description: "Override dead volume consideration for all transfers in this treatment."
+
+  - field: transfer_multiplier
+    type: float
+    visibility: optional
+    default: inherited
+    description: "Override calibration multiplier for all transfers in this treatment."
+
+  - field: transfer_offset
+    type: float
+    visibility: optional
+    default: inherited
+    units: mL
+    description: "Override calibration offset for all transfers in this treatment."
 
   - field: stages
     type: list<treatment_stage>
