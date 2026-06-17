@@ -136,7 +136,7 @@ def create_blueprint(config_path=None):
 
     @bp.route('/save', methods=['POST'])
     def save_file():
-        """Save JSON content to a file path on the device."""
+        """Save content to a file path on the device. YAML files are written as YAML text; others as JSON."""
         base_url = _get_device_base_url(bp.config_path)
         if not base_url:
             return jsonify({"error": "No device URL configured"}), 400
@@ -144,11 +144,16 @@ def create_blueprint(config_path=None):
         if not data or 'filepath' not in data or 'content' not in data:
             return jsonify({"error": "filepath and content required"}), 400
         try:
+            filepath = data['filepath']
+            if filepath.endswith(('.yaml', '.yml')):
+                body = yaml.dump(data['content'], sort_keys=False)
+                kwargs = {'data': body, 'headers': {'Content-Type': 'application/x-yaml'}}
+            else:
+                kwargs = {'json': data['content'], 'headers': {'Content-Type': 'application/json'}}
             response = requests.put(
-                f"{base_url}/api/files/{data['filepath']}",
-                json=data['content'],
-                headers={'Content-Type': 'application/json'},
-                timeout=10
+                f"{base_url}/api/files/{filepath}",
+                timeout=10,
+                **kwargs
             )
             if response.status_code == 200:
                 return jsonify(response.json() if response.text else {"success": True})
