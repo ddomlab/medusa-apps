@@ -2101,7 +2101,7 @@ async function saveFileAs(filepath) {
         const yamlObj = buildYamlObject();
         const res = await fetch('/files/save', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/yaml' },
             body: JSON.stringify({ filepath, content: yamlObj })
         });
         const data = await res.json();
