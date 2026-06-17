@@ -49,6 +49,12 @@ metadata:
       - random
     description: "Order in which vials are dosed during execute_treatment."
 
+  - field: notes
+    type: string
+    visibility: optional
+    default: null
+    description: "Free-text notes about this experiment. Not used by the interpreter."
+
   # --- Transfer defaults (overridable at treatment level) ---
 
   - field: pump_id

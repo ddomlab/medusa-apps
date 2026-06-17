@@ -265,6 +265,12 @@
                         </select>
                     </div>
                 </div>
+                <div class="form-row">
+                    <div class="form-group" style="flex:1;">
+                        <label class="form-label">Notes <span class="opt">(optional)</span></label>
+                        <textarea class="form-input" id="meta-notes" rows="4" placeholder="Free-text notes about this experiment..." oninput="onMetaChange()"></textarea>
+                    </div>
+                </div>
             </div>
 
             <hr class="divider">
@@ -362,7 +368,7 @@
 const SCHEMA = {{ schema_json | safe }};
 
 // Fields that are always rendered as static hard-coded HTML in the Metadata tab.
-const STATIC_META_FIELDS = new Set(['name', 'graph_layout', 'log_file', 'transfer_order']);
+const STATIC_META_FIELDS = new Set(['name', 'graph_layout', 'log_file', 'transfer_order', 'notes']);
 
 // Convert a snake_case field key to a readable label.
 function toLabel(key) {
@@ -388,7 +394,7 @@ const TRANSFER_OVERRIDE_FIELDS = SCHEMA.metadata
 // STATE
 // ────────────────────────────────────────────────────────────────────────────
 function buildDefaultMetadata() {
-    const m = { name: '', graph_layout: '', log_file: '', transfer_order: 'replicate' };
+    const m = { name: '', graph_layout: '', log_file: '', transfer_order: 'replicate', notes: '' };
     for (const f of TRANSFER_OVERRIDE_FIELDS) {
         if (f.type === 'bool') m[f.key] = false;
         else if (f.placeholder !== '') {
@@ -646,6 +652,7 @@ function onMetaChange() {
     m.graph_layout   = glSel.value ? 'config/' + glSel.value : '';
     m.log_file       = document.getElementById('meta-log-file').value.trim();
     m.transfer_order = document.getElementById('meta-transfer-order').value;
+    m.notes          = document.getElementById('meta-notes').value;
     for (const f of TRANSFER_OVERRIDE_FIELDS) {
         const el = document.getElementById('meta-' + f.key.replace(/_/g, '-'));
         if (!el) continue;
@@ -673,6 +680,7 @@ function loadMetadataToForm() {
     }
     document.getElementById('meta-log-file').value       = m.log_file || '';
     document.getElementById('meta-transfer-order').value = m.transfer_order || 'replicate';
+    document.getElementById('meta-notes').value          = m.notes || '';
     for (const f of TRANSFER_OVERRIDE_FIELDS) {
         const el = document.getElementById('meta-' + f.key.replace(/_/g, '-'));
         if (!el) continue;
@@ -1468,6 +1476,7 @@ function buildYamlObject() {
     if (m.graph_layout)   meta.graph_layout = m.graph_layout;
     if (m.log_file)       meta.log_file = m.log_file;
     if (m.transfer_order) meta.transfer_order = m.transfer_order;
+    if (m.notes)           meta.notes = m.notes;
     // Transfer defaults — schema-driven
     for (const f of TRANSFER_OVERRIDE_FIELDS) {
         const v = m[f.key];
@@ -1758,6 +1767,7 @@ function loadFromYamlObject(parsed, filename, fromEditor = false) {
         graph_layout:   m.graph_layout || '',
         log_file:       m.log_file || '',
         transfer_order: m.transfer_order || 'replicate',
+        notes:          m.notes || '',
     };
     for (const f of TRANSFER_OVERRIDE_FIELDS) {
         const val = m[f.key];
