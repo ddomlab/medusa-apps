@@ -7,6 +7,14 @@
     <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
     <script src="https://unpkg.com/dagre@0.8.5/dist/dagre.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/dialog/dialog.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/search/searchcursor.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/search/search.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/dialog/dialog.min.js"></script>
     <style>
         * { font-family: "Roboto Mono", monospace; box-sizing: border-box; }
         body { background-color: #fdfdfd; margin: 0; color: #111; min-height: 100vh; }
@@ -144,6 +152,18 @@
         .current-file-indicator { font-size: 0.8rem; color: #666; padding: 0.5rem; background: #f0f8ff; border: 1px solid #b8daff; margin-bottom: 0.5rem; display: flex; justify-content: space-between; align-items: center; }
         .save-as-row { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
         .save-as-row input { flex: 1; }
+        .json-editor-pane { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none; flex-direction: column; background: #282a36; z-index: 20; }
+        .json-editor-pane.active { display: flex; }
+        .json-editor-toolbar { display: flex; justify-content: space-between; align-items: center; padding: 0.4rem 0.75rem; background: #fff; border-bottom: 2px solid #000; flex-shrink: 0; }
+        .json-editor-title { font-weight: 700; font-size: 0.8rem; }
+        #json-editor-cm { flex: 1; overflow: hidden; }
+        #json-editor-cm .CodeMirror { height: 100%; font-family: "Roboto Mono", monospace; font-size: 0.8rem; line-height: 1.6; border: none; }
+        .editor-status { font-size: 0.7rem; font-weight: 700; padding: 0.2em 0.5em; border: 2px solid; }
+        .editor-status-ok    { border-color: #28a745; color: #28a745; }
+        .editor-status-error { border-color: #dc3545; color: #dc3545; }
+        .editor-status-dirty { border-color: #ffc107; color: #b38600; }
+        .CodeMirror-dialog { background: #1e2030; color: #f8f8f2; border-top: 2px solid #555; padding: 0.4rem 0.75rem; font-family: "Roboto Mono", monospace; font-size: 0.8rem; }
+        .CodeMirror-dialog input { background: #44475a; color: #f8f8f2; border: 1px solid #6272a4; padding: 0.2em 0.5em; font-family: "Roboto Mono", monospace; font-size: 0.8rem; outline: none; }
     </style>
 </head>
 <body>
@@ -172,9 +192,23 @@
                 <button class="view-btn" id="view-btn-fluidic" onclick="switchView('fluidic')">Fluidic</button>
                 <button class="view-btn" id="view-btn-gas" onclick="switchView('gas')">Gas Distribution</button>
                 <button class="view-btn" id="view-btn-hotplates" onclick="switchView('hotplates')">Hotplates</button>
+                <button class="view-btn" id="view-btn-json" onclick="switchView('json')">JSON</button>
                 <button class="view-btn compact-toggle" id="view-btn-compact" onclick="switchCompact()">Compact</button>
             </div>
-            <div class="graph-wrapper"><div id="graph-canvas"></div></div>
+            <div class="graph-wrapper">
+                <div id="graph-canvas"></div>
+                <div class="json-editor-pane" id="json-editor-pane">
+                    <div class="json-editor-toolbar">
+                        <span class="json-editor-title">GRAPH JSON</span>
+                        <div style="display:flex;gap:0.6rem;align-items:center">
+                            <span id="json-editor-status" class="editor-status" style="display:none;"></span>
+                            <button class="btn btn-sm" onclick="formatJsonEditor()">Format</button>
+                            <button class="btn btn-sm" onclick="copyJsonEditor()">Copy</button>
+                        </div>
+                    </div>
+                    <div id="json-editor-cm"></div>
+                </div>
+            </div>
             <div class="graph-legend" id="graph-legend">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem">
                     <span style="font-weight:700;font-size:0.7rem">LEGEND</span>
@@ -222,7 +256,7 @@
         </aside>
     </main>
     <div class="modal-overlay" id="node-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title" id="node-modal-title">Add Device</h3><button class="modal-close" onclick="closeModal('node-modal')">&times;</button></div><div class="modal-body" id="node-modal-body"></div><div class="modal-footer"><button class="btn" onclick="closeModal('node-modal')">Cancel</button><button class="btn btn-primary" onclick="saveNode()">Save</button></div></div></div>
-    <div class="modal-overlay" id="link-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title" id="link-modal-title">Add Connection</h3><button class="modal-close" onclick="closeModal('link-modal')">&times;</button></div><div class="modal-body"><div class="form-group"><label class="form-label">Type <span class="required">*</span></label><select class="form-select" id="link-type" onchange="updatePortFields()"><option value="volumetric">Volumetric</option><option value="gas">Gas</option><option value="thermal">Thermal</option></select></div><div class="form-group"><label class="form-label">Source <span class="required">*</span></label><select class="form-select" id="link-source"></select></div><div class="form-group" id="source-port-group"><label class="form-label">Source Port</label><input type="number" class="form-input" id="link-source-port" value="0" min="0"></div><div class="form-group"><label class="form-label">Target <span class="required">*</span></label><select class="form-select" id="link-target"></select></div><div id="tube-params-group"><div class="form-group"><label class="form-label">Length (cm)</label><input type="number" class="form-input" id="link-length" value="42.0" step="any" min="0"></div><div class="form-group"><label class="form-label">Diameter (cm)</label><input type="number" class="form-input" id="link-diameter" value="0.008" step="any" min="0"></div></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('link-modal')">Cancel</button><button class="btn btn-primary" onclick="saveLink()">Add</button></div></div></div>
+    <div class="modal-overlay" id="link-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title" id="link-modal-title">Add Connection</h3><button class="modal-close" onclick="closeModal('link-modal')">&times;</button></div><div class="modal-body"><div class="form-group"><label class="form-label">Type <span class="required">*</span></label><select class="form-select" id="link-type" onchange="updatePortFields()"><option value="volumetric">Volumetric</option><option value="gas">Gas</option><option value="thermal">Thermal</option></select></div><div class="form-group"><label class="form-label">Source <span class="required">*</span></label><select class="form-select" id="link-source"></select></div><div class="form-group" id="source-port-group"><label class="form-label">Source Port</label><input type="number" class="form-input" id="link-source-port" value="0" min="0"></div><div class="form-group"><label class="form-label">Target <span class="required">*</span></label><select class="form-select" id="link-target"></select></div><div id="tube-params-group"><div class="form-group"><label class="form-label">Length (cm)</label><input type="number" class="form-input" id="link-length" value="42.0" step="any" min="0"></div><div class="form-group"><label class="form-label">Diameter (cm)</label><input type="number" class="form-input" id="link-diameter" value="0.08" step="any" min="0"></div></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('link-modal')">Cancel</button><button class="btn btn-primary" onclick="saveLink()">Add</button></div></div></div>
     <div class="modal-overlay" id="batch-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title">Batch Add Vessels</h3><button class="modal-close" onclick="closeModal('batch-modal')">&times;</button></div><div class="modal-body" id="batch-modal-body"></div><div class="modal-footer"><button class="btn" onclick="closeModal('batch-modal')">Cancel</button><button class="btn btn-primary" onclick="saveBatchVessels()">Add</button></div></div></div>
     <div class="modal-overlay" id="connection-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title" id="connection-modal-title">Connection Details</h3><button class="modal-close" onclick="closeModal('connection-modal')">&times;</button></div><div class="modal-body" id="connection-modal-body"></div><div class="modal-footer"><button class="btn" onclick="closeModal('connection-modal')">Close</button></div></div></div>
     <div class="modal-overlay" id="ports-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title" id="ports-modal-title">Port Manager</h3><button class="modal-close" onclick="closeModal('ports-modal')">&times;</button></div><div class="modal-body" id="ports-modal-body"></div><div class="modal-footer"><button class="btn" onclick="closeModal('ports-modal')">Done</button></div></div></div>
@@ -281,6 +315,12 @@
         }
         
         function handleCtrlS() {
+            // Flush any pending (debounced) JSON edits before saving
+            if (activeView === 'json' && jsonCmEditor && jsonParseTimer) {
+                clearTimeout(jsonParseTimer);
+                jsonParseTimer = null;
+                onJsonEditorChange(jsonCmEditor.getValue());
+            }
             if (graphData.nodes.length === 0) {
                 showToast('Nothing to save', 'warning');
                 return;
@@ -347,6 +387,15 @@
             else if (view === 'hotplates') visibleLinkTypes = new Set(['thermal']);
             document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active'));
             const btn = document.getElementById('view-btn-' + view); if (btn) btn.classList.add('active');
+            const isJson = view === 'json';
+            document.getElementById('json-editor-pane').classList.toggle('active', isJson);
+            document.getElementById('graph-legend').style.display = isJson ? 'none' : '';
+            if (isJson) {
+                initJsonEditor();
+                syncJsonEditor();
+                jsonCmEditor.refresh();
+                return;
+            }
             updateGraph();
         }
         function switchCompact() {
@@ -485,6 +534,7 @@
             return positions;
         }
         function updateGraph() {
+            syncJsonEditor();
             if (graphData.nodes.length === 0) { network.setData({ nodes: [], edges: [] }); updateEdgeBadges(); return; }
             const clusterableVessels = clustersActive ? getClusterableVessels() : null;
             const positions = computeDagreLayout(clusterableVessels);
@@ -545,7 +595,7 @@
             if (edgeTypes[link.type]?.has_tube_params) {
                 html += '<hr><div class="form-section-title">Tube Parameters</div>';
                 html += '<div class="form-group"><label class="form-label">Length (cm)</label><input type="number" class="form-input" id="edit-link-length" value="' + (link.length ?? 42.0) + '" step="any" min="0"></div>';
-                html += '<div class="form-group"><label class="form-label">Diameter (cm)</label><input type="number" class="form-input" id="edit-link-diameter" value="' + (link.diameter ?? 0.008) + '" step="any" min="0"></div>';
+                html += '<div class="form-group"><label class="form-label">Diameter (cm)</label><input type="number" class="form-input" id="edit-link-diameter" value="' + (link.diameter ?? 0.08) + '" step="any" min="0"></div>';
                 html += '<button class="btn btn-primary btn-sm" style="width:100%;margin-bottom:0.5rem" onclick="saveLinkTubeParams(' + idx + ')">Save Changes</button>';
             }
             html += '<hr><button class="btn btn-danger btn-sm" style="width:100%" onclick="deleteLinkAndClose(' + idx + ')">🗑️ Delete Connection</button>';
@@ -553,7 +603,7 @@
             document.getElementById('connection-modal-body').innerHTML = html;
             document.getElementById('connection-modal').classList.add('active');
         }
-        function saveLinkTubeParams(idx) { graphData.links[idx].length = parseFloat(document.getElementById('edit-link-length').value) || 42.0; graphData.links[idx].diameter = parseFloat(document.getElementById('edit-link-diameter').value) || 0.008; renderLinksList(); showToast('Updated', 'success'); }
+        function saveLinkTubeParams(idx) { graphData.links[idx].length = parseFloat(document.getElementById('edit-link-length').value) || 42.0; graphData.links[idx].diameter = parseFloat(document.getElementById('edit-link-diameter').value) || 0.08; renderLinksList(); showToast('Updated', 'success'); }
         function deleteLinkAndClose(i) { deleteLink(i); closeModal('connection-modal'); showToast('Deleted', 'success'); }
         function addThermalConnection(source, target) {
             if (source === target) { showToast('Cannot self-connect', 'error'); return; }
@@ -686,7 +736,7 @@
             const tgtHp = deviceDefinitions[graphData.nodes.find(n => n.name === tgt)?.type]?.category === 'Hotplate';
             if (type === 'thermal') { if (!srcHp && !tgtHp) { showToast('Thermal needs hotplate', 'error'); return; } if (srcHp && tgtHp) { showToast('Cannot connect 2 hotplates', 'error'); return; } }
             if ((srcHp || tgtHp) && type !== 'thermal') { showToast('Hotplates only thermal', 'error'); return; }
-            const link = { type, source: src, target: tgt }; if (edgeTypes[type]?.requires_port) link.source_port = port; if (edgeTypes[type]?.has_tube_params) { link.length = parseFloat(document.getElementById('link-length').value) || 42.0; link.diameter = parseFloat(document.getElementById('link-diameter').value) || 0.008; }
+            const link = { type, source: src, target: tgt }; if (edgeTypes[type]?.requires_port) link.source_port = port; if (edgeTypes[type]?.has_tube_params) { link.length = parseFloat(document.getElementById('link-length').value) || 42.0; link.diameter = parseFloat(document.getElementById('link-diameter').value) || 0.08; }
             graphData.links.push(link);
             const srcPartner = getPairPartner(src), tgtPartner = getPairPartner(tgt);
             if (srcPartner && !graphData.links.some(l => l.type === type && l.source === srcPartner && l.target === tgt)) graphData.links.push({ ...link, source: srcPartner });
@@ -1009,6 +1059,80 @@
             } catch (e) {
                 showToast('Save failed: ' + e.message, 'error');
             }
+        }
+        // ===== JSON EDITOR (view/edit graph JSON directly) =====
+        let jsonCmEditor = null, updatingFromJsonEditor = false, jsonParseTimer = null;
+        function initJsonEditor() {
+            if (jsonCmEditor) return;
+            jsonCmEditor = CodeMirror(document.getElementById('json-editor-cm'), {
+                mode: { name: 'javascript', json: true },
+                theme: 'dracula',
+                lineNumbers: true,
+                lineWrapping: false,
+                tabSize: 2,
+                indentWithTabs: false,
+                value: serializeGraphJson(),
+                extraKeys: {
+                    'Ctrl-F': 'findPersistent',
+                    'Ctrl-G': 'findNext',
+                    'Shift-Ctrl-G': 'findPrev',
+                },
+            });
+            jsonCmEditor.on('change', (cm, change) => {
+                if (change.origin === 'setValue') return;
+                setJsonEditorStatus('dirty', 'editing…');
+                clearTimeout(jsonParseTimer);
+                jsonParseTimer = setTimeout(() => { jsonParseTimer = null; onJsonEditorChange(cm.getValue()); }, 600);
+            });
+        }
+        function serializeGraphJson() {
+            const out = { nodes: graphData.nodes, links: graphData.links };
+            if (graphData.relay_pairs.length > 0) out.relay_pairs = graphData.relay_pairs;
+            return JSON.stringify(out, null, 2);
+        }
+        function syncJsonEditor() {
+            if (!jsonCmEditor || updatingFromJsonEditor || activeView !== 'json') return;
+            jsonCmEditor.setValue(serializeGraphJson());
+            setJsonEditorStatus('ok', 'valid');
+        }
+        function onJsonEditorChange(text) {
+            let parsed;
+            try { parsed = JSON.parse(text); }
+            catch (err) { setJsonEditorStatus('error', 'Syntax error: ' + err.message); return; }
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { setJsonEditorStatus('error', 'Root must be an object'); return; }
+            for (const key of ['nodes', 'links', 'relay_pairs']) {
+                if (parsed[key] !== undefined && !Array.isArray(parsed[key])) { setJsonEditorStatus('error', '"' + key + '" must be an array'); return; }
+            }
+            const badNode = (parsed.nodes || []).findIndex(n => !n || typeof n !== 'object' || !n.name || !n.type);
+            if (badNode !== -1) { setJsonEditorStatus('error', 'Node ' + (badNode + 1) + ' needs "name" and "type"'); return; }
+            const badLink = (parsed.links || []).findIndex(l => !l || typeof l !== 'object' || !l.source || !l.target || !l.type);
+            if (badLink !== -1) { setJsonEditorStatus('error', 'Link ' + (badLink + 1) + ' needs "type", "source" and "target"'); return; }
+            updatingFromJsonEditor = true;
+            try {
+                graphData = { nodes: parsed.nodes || [], links: parsed.links || [], relay_pairs: parsed.relay_pairs || [] };
+                renderNodesList(); renderLinksList(); renderRelayPairsList(); updateGraph();
+                setJsonEditorStatus('ok', 'applied');
+            } catch (err) {
+                setJsonEditorStatus('error', err.message);
+            }
+            updatingFromJsonEditor = false;
+        }
+        function setJsonEditorStatus(type, msg) {
+            const el = document.getElementById('json-editor-status');
+            el.style.display = msg ? '' : 'none';
+            el.textContent = msg || '';
+            el.className = 'editor-status editor-status-' + type;
+        }
+        function formatJsonEditor() {
+            try {
+                jsonCmEditor.setValue(JSON.stringify(JSON.parse(jsonCmEditor.getValue()), null, 2));
+                setJsonEditorStatus('ok', 'valid');
+            } catch (e) { showToast('Cannot format: invalid JSON', 'error'); }
+        }
+        function copyJsonEditor() {
+            navigator.clipboard.writeText(jsonCmEditor.getValue())
+                .then(() => showToast('JSON copied to clipboard', 'success'))
+                .catch(() => showToast('Copy failed', 'error'));
         }
         function showToast(msg, type = 'info') { const c = document.getElementById('toast-container'), t = document.createElement('div'); t.className = 'toast toast-' + type; const icon = type === 'error' ? ICONS.error : type === 'warning' ? ICONS.warning : ICONS.info; t.innerHTML = icon + '<span>' + msg + '</span>'; c.appendChild(t); setTimeout(() => { t.style.animation = 'slideIn 0.3s ease reverse'; setTimeout(() => t.remove(), 300); }, 4000); }
     </script>
