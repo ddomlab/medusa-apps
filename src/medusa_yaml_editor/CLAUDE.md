@@ -20,7 +20,7 @@ The output of this tool is a `.yaml` file that is executed by `MedusaYAML.py`, a
 A valid experiment YAML has exactly three top-level keys:
 
 ### `metadata`
-Flat key-value configuration for the experiment. Contains the experiment name, hardware config path, log file path, transfer ordering preference, and **global transfer parameter defaults** (draw speed, flush count, etc.). These defaults cascade down to treatments unless overridden.
+Flat key-value configuration for the experiment. Contains the experiment name, hardware graph filename (`graph_layout`, a bare filename resolved against the MEDUSA `graphs/` directory), log file path, transfer ordering preference, and **global transfer parameter defaults** (draw speed, flush count, etc.). These defaults cascade down to treatments unless overridden.
 
 ### `experiment`
 An ordered list of **stages**. Each stage has a name (`stage:`), a time offset from t=0 (`at:`, formatted as `XhYmZs` e.g. `24h`, `1h30m`), and an ordered list of **actions**. Stages are executed chronologically; the interpreter sleeps between them.

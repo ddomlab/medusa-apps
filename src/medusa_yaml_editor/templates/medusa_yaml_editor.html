@@ -482,14 +482,16 @@ function populateGraphLayoutSelect() {
 }
 
 function _graphLayoutFilename() {
+    // Legacy YAMLs stored paths like "config/x.json"; the runner now resolves
+    // bare filenames against MEDUSA/graphs/ (falling back to the basename).
     const layout = state.metadata.graph_layout || '';
-    return layout.startsWith('config/') ? layout.slice('config/'.length) : layout;
+    return layout.split('/').pop();
 }
 
 async function onGraphLayoutChange() {
     const sel = document.getElementById('meta-graph-layout');
     const filename = sel.value;
-    state.metadata.graph_layout = filename ? 'config/' + filename : '';
+    state.metadata.graph_layout = filename;
     if (filename) {
         await loadGraphNodes(filename);
     } else {
@@ -649,7 +651,7 @@ function onMetaChange() {
     const m = state.metadata;
     m.name           = document.getElementById('meta-name').value.trim();
     const glSel      = document.getElementById('meta-graph-layout');
-    m.graph_layout   = glSel.value ? 'config/' + glSel.value : '';
+    m.graph_layout   = glSel.value;
     m.log_file       = document.getElementById('meta-log-file').value.trim();
     m.transfer_order = document.getElementById('meta-transfer-order').value;
     m.notes          = document.getElementById('meta-notes').value;
@@ -1764,7 +1766,9 @@ function loadFromYamlObject(parsed, filename, fromEditor = false) {
     state.metadata = {
         ...defaults,
         name:           m.name || '',
-        graph_layout:   m.graph_layout || '',
+        // Normalize legacy "config/x.json" paths to bare filenames on load,
+        // so re-saving upgrades the YAML to the new graphs/ convention.
+        graph_layout:   (m.graph_layout || '').split('/').pop(),
         log_file:       m.log_file || '',
         transfer_order: m.transfer_order || 'replicate',
         notes:          m.notes || '',

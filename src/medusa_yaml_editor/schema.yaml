@@ -31,7 +31,7 @@ metadata:
   - field: graph_layout
     type: string
     visibility: required
-    description: "Path to the hardware graph JSON config file."
+    description: "Bare filename of the hardware graph JSON (e.g. 10Valve_6BlueValve.json), resolved against the MEDUSA graphs/ directory. Legacy config/-prefixed paths still load (the runner falls back to the basename)."
 
   - field: log_file
     type: string

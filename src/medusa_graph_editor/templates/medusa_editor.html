@@ -798,20 +798,18 @@
             closeModal('batch-modal'); renderNodesList(); updateGraph(); showToast('Added ' + added + ' vessels', 'success');
         }
         // ===== FILE BROWSER FUNCTIONS =====
-        // API Structure:
-        // GET /api/files -> list directories
-        // GET /api/files/{dir} -> list files in directory  
-        // GET /api/files/{dir}/{filename}?as_json=true -> get file content
-        // PUT /api/files/{dir}/{filename} -> save file
-        // DELETE /api/files/{dir}/{filename} -> delete file
-        
+        // Talks to the medusa_file_management blueprint (mounted at /files),
+        // which proxies the device file API (see SERVER_FILE_API.md).
+        // Graphs live in the 'graphs' managed directory on the device.
+
         let availableDirectories = [];
-        
+
         async function openFileBrowser() {
             document.getElementById('file-browser-modal').classList.add('active');
             currentFilePath = '';
             updateCurrentFileInfo();
             await loadDirectories();
+            if (availableDirectories.includes('graphs')) await loadFileList('graphs');
         }
         function updateCurrentFileInfo() {
             const container = document.getElementById('current-file-info');
