@@ -68,7 +68,7 @@ metadata:
     type: float
     visibility: optional
     default: 1.0
-    units: mL/min
+    units: mL/s
     section: ~
     description: "Syringe draw speed."
 
@@ -76,7 +76,7 @@ metadata:
     type: float
     visibility: optional
     default: 1.0
-    units: mL/min
+    units: mL/s
     section: ~
     description: "Syringe dispense speed."
 
@@ -115,7 +115,7 @@ metadata:
     type: float
     visibility: optional
     default: 4.0
-    units: mL/min
+    units: mL/s
     section: Rinse
     description: "Speed used during rinse cycles."
 
@@ -132,7 +132,7 @@ metadata:
     type: float
     visibility: optional
     default: 4.0
-    units: mL/min
+    units: mL/s
     section: Flush
     description: "Speed used during flush."
 
@@ -255,14 +255,14 @@ actions:
         type: float
         visibility: optional
         default: inherited
-        units: mL/min
+        units: mL/s
         description: "Override draw speed for this transfer."
 
       - field: dispense_speed
         type: float
         visibility: optional
         default: inherited
-        units: mL/min
+        units: mL/s
         description: "Override dispense speed for this transfer."
 
       - field: clean_count
@@ -294,7 +294,7 @@ actions:
         type: float
         visibility: optional
         default: inherited
-        units: mL/min
+        units: mL/s
         description: "Override rinse speed for this transfer."
 
       - field: flush
@@ -307,7 +307,7 @@ actions:
         type: float
         visibility: optional
         default: inherited
-        units: mL/min
+        units: mL/s
         description: "Override flush speed for this transfer."
 
       - field: flush_volume
@@ -416,7 +416,7 @@ actions:
         type: float
         visibility: optional
         default: null
-        units: mL/min
+        units: mL/s
         description: "Draw/dispense speed (pump only)."
 
       - field: flush_time
@@ -491,14 +491,14 @@ treatment:
     type: float
     visibility: optional
     default: inherited
-    units: mL/min
+    units: mL/s
     description: "Override draw speed for all transfers in this treatment."
 
   - field: dispense_speed
     type: float
     visibility: optional
     default: inherited
-    units: mL/min
+    units: mL/s
     description: "Override dispense speed for all transfers in this treatment."
 
   - field: clean_count
@@ -530,7 +530,7 @@ treatment:
     type: float
     visibility: optional
     default: inherited
-    units: mL/min
+    units: mL/s
     description: "Override rinse speed for all transfers in this treatment."
 
   - field: flush
@@ -543,7 +543,7 @@ treatment:
     type: float
     visibility: optional
     default: inherited
-    units: mL/min
+    units: mL/s
     description: "Override flush speed for all transfers in this treatment."
 
   - field: flush_volume
