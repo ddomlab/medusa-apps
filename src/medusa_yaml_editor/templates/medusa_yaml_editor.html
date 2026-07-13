@@ -198,6 +198,13 @@
         .save-as-row input { flex: 1; }
         .empty-state { text-align: center; padding: 2rem 1.5rem; color: #666; }
         .empty-state-text { font-size: 0.875rem; }
+
+        /* ── Schema editor modal ── */
+        .schema-modal { max-width: 950px; width: 92%; height: 85vh; max-height: 85vh; display: flex; flex-direction: column; overflow: hidden; }
+        .schema-modal .modal-body { flex: 1; padding: 0; overflow: hidden; display: flex; flex-direction: column; background: #282a36; }
+        #schema-editor-cm { flex: 1; overflow: hidden; }
+        #schema-editor-cm .CodeMirror { height: 100%; font-family: "Roboto Mono", monospace; font-size: 0.8rem; line-height: 1.6; border: none; }
+        .schema-path-hint { font-size: 0.7rem; color: #888; margin-right: auto; align-self: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     </style>
 </head>
 <body>
@@ -220,6 +227,7 @@
         <input type="file" id="load-file" accept=".yaml,.yml" style="position:absolute;left:-9999px;width:0;height:0;overflow:hidden;">
         <button class="btn" onclick="saveYaml()"><span>💾</span> Save YAML</button>
         <button class="btn" onclick="newExperiment()"><span>+</span> New</button>
+        <button class="btn" onclick="openSchemaEditor()" title="Edit the editor schema (schema.yaml)"><span>⚙️</span> Schema</button>
     </div>
 </header>
 
@@ -335,6 +343,27 @@
 
 <!-- ================================================================== TOASTS -->
 <div class="toast-container" id="toast-container"></div>
+
+<!-- ================================================================== SCHEMA EDITOR MODAL -->
+<div class="modal-overlay" id="schema-editor-modal">
+    <div class="modal schema-modal">
+        <div class="modal-header">
+            <h3 class="modal-title">⚙️ Edit Schema (schema.yaml)</h3>
+            <div style="display:flex; align-items:center; gap:0.6rem;">
+                <span id="schema-editor-status" class="editor-status" style="display:none;"></span>
+                <button class="modal-close" onclick="closeSchemaEditor()">&times;</button>
+            </div>
+        </div>
+        <div class="modal-body">
+            <div id="schema-editor-cm"></div>
+        </div>
+        <div class="modal-footer">
+            <span class="schema-path-hint" id="schema-path-hint"></span>
+            <button class="btn" onclick="closeSchemaEditor()">Cancel</button>
+            <button class="btn btn-primary" onclick="saveSchema()">💾 Save &amp; Reload</button>
+        </div>
+    </div>
+</div>
 
 <!-- ================================================================== FILE BROWSER MODAL -->
 <div class="modal-overlay" id="file-browser-modal">
@@ -2216,6 +2245,118 @@ document.addEventListener('keydown', function(e) {
 });
 
 // ────────────────────────────────────────────────────────────────────────────
+// SCHEMA EDITOR
+// ────────────────────────────────────────────────────────────────────────────
+let schemaCmEditor = null, schemaParseTimer = null;
+
+function setSchemaEditorStatus(type, msg) {
+    const el = document.getElementById('schema-editor-status');
+    el.style.display = msg ? '' : 'none';
+    el.textContent = msg || '';
+    el.className = 'editor-status editor-status-' + type;
+}
+
+async function openSchemaEditor() {
+    try {
+        const res = await fetch('api/schema');
+        const data = await res.json();
+        if (data.error) { showToast('Failed to load schema: ' + data.error, 'error'); return; }
+        document.getElementById('schema-editor-modal').classList.add('active');
+        document.getElementById('schema-path-hint').textContent = data.path || '';
+        if (!schemaCmEditor) {
+            schemaCmEditor = CodeMirror(document.getElementById('schema-editor-cm'), {
+                mode: 'yaml',
+                theme: 'dracula',
+                lineNumbers: true,
+                tabSize: 2,
+                indentWithTabs: false,
+                extraKeys: {
+                    'Ctrl-F': 'findPersistent',
+                    'Ctrl-G': 'findNext',
+                    'Shift-Ctrl-G': 'findPrev',
+                },
+            });
+            schemaCmEditor.on('change', function(cm, change) {
+                if (change.origin === 'setValue') return;
+                setSchemaEditorStatus('dirty', 'editing…');
+                clearTimeout(schemaParseTimer);
+                schemaParseTimer = setTimeout(() => validateSchemaText(cm.getValue()), 600);
+            });
+        }
+        schemaCmEditor.setValue(data.content);
+        setSchemaEditorStatus('ok', 'valid');
+        setTimeout(() => schemaCmEditor.refresh(), 50);
+    } catch (e) {
+        showToast('Failed to load schema: ' + e.message, 'error');
+    }
+}
+
+function closeSchemaEditor() { closeModal('schema-editor-modal'); }
+
+function validateSchemaText(text) {
+    try {
+        const parsed = jsyaml.load(text);
+        if (!parsed || typeof parsed !== 'object') {
+            setSchemaEditorStatus('error', 'Not a YAML mapping');
+            return false;
+        }
+        setSchemaEditorStatus('ok', 'valid');
+        return true;
+    } catch (err) {
+        setSchemaEditorStatus('error', 'Syntax error: ' + err.message);
+        return false;
+    }
+}
+
+async function saveSchema() {
+    if (!schemaCmEditor) return;
+    clearTimeout(schemaParseTimer);
+    const text = schemaCmEditor.getValue();
+    if (!validateSchemaText(text)) { showToast('Fix schema errors before saving', 'error'); return; }
+    try {
+        const res = await fetch('api/schema', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ content: text }),
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) { showToast('Save failed: ' + (data.error || res.status), 'error'); return; }
+        // The schema is injected server-side, so reload the page to apply it —
+        // stash the current experiment so no work is lost.
+        try {
+            sessionStorage.setItem('medusa_yaml_restore', JSON.stringify({
+                yaml: cmEditor ? cmEditor.getValue() : '',
+                file: currentOpenFile,
+            }));
+        } catch (e) { /* stash is best-effort */ }
+        location.reload();
+    } catch (e) {
+        showToast('Save failed: ' + e.message, 'error');
+    }
+}
+
+function restoreAfterSchemaReload() {
+    let stash = null;
+    try {
+        stash = sessionStorage.getItem('medusa_yaml_restore');
+        sessionStorage.removeItem('medusa_yaml_restore');
+    } catch (e) { return; }
+    if (!stash) return;
+    try {
+        const { yaml: yamlText, file } = JSON.parse(stash);
+        if (yamlText && !yamlText.startsWith('# Start editing')) {
+            const parsed = jsyaml.load(yamlText);
+            if (parsed && typeof parsed === 'object') loadFromYamlObject(parsed, file || null);
+        }
+        if (file) currentOpenFile = file;
+        showToast('Schema saved and applied.', 'success');
+    } catch (e) {
+        console.error('Failed to restore experiment after schema reload:', e);
+        showToast('Schema saved, but restoring the experiment failed — reload your YAML.', 'error');
+    }
+}
+
+// ────────────────────────────────────────────────────────────────────────────
 // INIT
 // ────────────────────────────────────────────────────────────────────────────
 loadYamlEditorConfig();
@@ -2226,6 +2367,7 @@ loadMetadataToForm();
 renderStages();
 renderTreatments();
 updateYamlPreview();
+restoreAfterSchemaReload();
 </script>
 </body>
 </html>

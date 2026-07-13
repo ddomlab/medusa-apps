@@ -47,15 +47,34 @@ def create_blueprint(config_path=None):
     bp.config_path = config_path
 
     _schema_path = Path(__file__).parent / 'schema.yaml'
-    with open(_schema_path) as _f:
-        _schema = yaml.safe_load(_f)
-    _schema_json = json.dumps(_schema)
+
+    def _load_schema_json():
+        with open(_schema_path) as f:
+            return json.dumps(yaml.safe_load(f))
 
     @bp.route('/')
     def index():
         """Main YAML editor interface."""
         config = _load_config(bp.config_path)
-        return render_template('medusa_yaml_editor.html', schema_json=_schema_json, config=config)
+        return render_template('medusa_yaml_editor.html', schema_json=_load_schema_json(), config=config)
+
+    @bp.route('/api/schema', methods=['GET', 'PUT'])
+    def schema():
+        """Read or overwrite the editor schema (raw YAML text)."""
+        if request.method == 'GET':
+            return jsonify({'content': _schema_path.read_text(), 'path': str(_schema_path)})
+
+        data = request.get_json()
+        if not data or 'content' not in data:
+            return jsonify({"error": "No schema content provided"}), 400
+        try:
+            parsed = yaml.safe_load(data['content'])
+        except yaml.YAMLError as e:
+            return jsonify({"error": f"Invalid YAML: {e}"}), 400
+        if not isinstance(parsed, dict):
+            return jsonify({"error": "Schema must be a YAML mapping"}), 400
+        _schema_path.write_text(data['content'])
+        return jsonify({"ok": True})
 
     @bp.route('/api/config')
     def get_config():
