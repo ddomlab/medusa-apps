@@ -50,6 +50,8 @@ Each stage contains an ordered list of actions. The action type is determined by
 - `transfer` — explicit one-off transfer with `source`, `destination`, `volume_mL`, and optional transfer param overrides
 - `slack_alert` — `message`
 - `manual_intervention` — `message`; pauses execution and waits for keyboard input
+- `await_command` — optional `command_file`, `poll_interval`; enters a live loop polling the command file and executing actions appended to it
+- `exit_await_command` — no parameters; ends a live command loop when appended to the command file (silent no-op as a plan action)
 - `exchange_atmosphere` — TBD, render as disabled/greyed out
 - `gas_connection` — TBD, render as disabled/greyed out
 

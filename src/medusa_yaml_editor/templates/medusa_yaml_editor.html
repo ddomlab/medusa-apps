@@ -116,6 +116,7 @@
         .badge-manual    { border-color: #e67e22; color: #e67e22; background: rgba(230,126,34,0.08); }
         .badge-gas       { border-color: #666; color: #555; background: rgba(102,102,102,0.08); }
         .badge-delay     { border-color: #607d8b; color: #607d8b; background: rgba(96,125,139,0.08); }
+        .badge-await     { border-color: #8e44ad; color: #8e44ad; background: rgba(142,68,173,0.08); }
         .badge-tbd       { border-color: #aaa; color: #aaa; background: #f8f8f8; }
         .action-body { padding: 0.875rem; }
 
@@ -861,6 +862,8 @@ function renderStageCard(s, idx, isOutOfOrder = false) {
         <option value="slack_alert">slack_alert</option>
         <option value="manual_intervention">manual_intervention</option>
         <option value="delay">delay</option>
+        <option value="await_command">await_command</option>
+        <option value="exit_await_command">exit_await_command</option>
         <option value="exchange_atmosphere">exchange_atmosphere</option>
         <option value="gas_connection">gas_connection</option>`;
 
@@ -941,6 +944,8 @@ function newAction(type) {
         case 'slack_alert':        return { ...base, message: '' };
         case 'manual_intervention':return { ...base, message: '' };
         case 'delay':              return { ...base, duration: '' };
+        case 'await_command':      return { ...base, command_file: '', poll_interval: '' };
+        case 'exit_await_command': return { ...base };
         case 'exchange_atmosphere':return { ...base, vessel: '', method: 'auto', cycles: '3', delay: '5', vacuum_time: '', pump_id: '', volume_mL: '', speed: '', flush_time: '' };
         case 'gas_connection':     return { ...base, vessel: '', refill: false, vacuum: false };
         default:                   return base;
@@ -1015,6 +1020,7 @@ function renderActionItem(stageId, a, idx, total) {
         execute_treatment: 'badge-execute', heat_stir: 'badge-heat_stir',
         transfer: 'badge-transfer', slack_alert: 'badge-slack',
         manual_intervention: 'badge-manual', delay: 'badge-delay',
+        await_command: 'badge-await', exit_await_command: 'badge-await',
         exchange_atmosphere: 'badge-gas', gas_connection: 'badge-gas'
     }[a.type] || 'badge-tbd';
 
@@ -1075,6 +1081,23 @@ ${renderOverrideFields(stageId, a.id, a.overrides, 'action')}`;
     <input class="form-input" value="${escHtml(a.duration)}" oninput="onActionField('${stageId}','${a.id}','duration',this.value)" placeholder="e.g. 5s, 10m, 1h30m">
     <div class="form-hint">Stage time will advance by this amount. Ensure it does not cause the stage to overlap with the next.</div>
 </div>`;
+            break;
+        case 'await_command':
+            bodyHtml = `
+<div class="form-row">
+    <div class="form-group">
+        <label class="form-label">Command File</label>
+        <input class="form-input" value="${escHtml(a.command_file)}" oninput="onActionField('${stageId}','${a.id}','command_file',this.value)" placeholder="/tmp/medusa_live_commands.yaml">
+    </div>
+    <div class="form-group">
+        <label class="form-label">Poll Interval <span class="unit">s</span></label>
+        <input class="form-input" type="number" step="0.5" min="0" value="${escHtml(a.poll_interval)}" oninput="onActionField('${stageId}','${a.id}','poll_interval',this.value)" placeholder="2.0">
+    </div>
+</div>
+<div class="form-hint">Runner polls the command file and executes actions appended to it live, until an exit_await_command entry arrives. Skipped in dry-run.</div>`;
+            break;
+        case 'exit_await_command':
+            bodyHtml = '<div class="form-hint" style="padding:0.5rem 0; color:#555;">Ends a live command loop when appended to the command file. As a plan action it is a silent no-op. No parameters.</div>';
             break;
         case 'exchange_atmosphere': {
             const showCycles      = a.method !== 'flush';
@@ -1588,6 +1611,10 @@ function buildActionObject(a) {
         case 'delay':
             obj.duration = a.duration;
             break;
+        case 'await_command':
+            if (a.command_file)         obj.command_file  = a.command_file;
+            if (a.poll_interval !== '') obj.poll_interval = Number(a.poll_interval);
+            break;
         case 'exchange_atmosphere':
             obj.vessel = a.vessel;
             obj.method = a.method || 'auto';
@@ -1885,6 +1912,8 @@ function loadAction(a) {
             return { ...base, message: a.message || '' };
         case 'delay':
             return { ...base, duration: a.duration || '' };
+        case 'await_command':
+            return { ...base, command_file: a.command_file || '', poll_interval: a.poll_interval != null ? String(a.poll_interval) : '' };
         case 'exchange_atmosphere':
             return { ...base, vessel: a.vessel || '', method: a.method || 'auto', cycles: a.cycles != null ? String(a.cycles) : '3', delay: a.delay != null ? String(a.delay) : '5', vacuum_time: a.vacuum_time != null ? String(a.vacuum_time) : '', pump_id: a.pump_id || '', volume_mL: a.volume_mL != null ? String(a.volume_mL) : '', speed: a.speed != null ? String(a.speed) : '', flush_time: a.flush_time != null ? String(a.flush_time) : '' };
         case 'gas_connection':
