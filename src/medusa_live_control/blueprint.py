@@ -109,6 +109,14 @@ def create_blueprint(config_path=None):
             return jsonify({"error": "No device URL configured"}), 400
         return _proxy(base_url, 'GET', '/control/status')
 
+    @bp.route('/api/graph')
+    def graph():
+        """Relay the vessel node names from the device's in-use machine graph."""
+        base_url = _get_device_base_url(bp.config_path)
+        if not base_url:
+            return jsonify({"error": "No device URL configured"}), 400
+        return _proxy(base_url, 'GET', '/control/graph')
+
     @bp.route('/api/command', methods=['GET', 'POST'])
     def command():
         """Relay live commands to / from the device's command file."""

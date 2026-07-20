@@ -208,8 +208,15 @@ const ACTION_DEFS = {};
 for (const a of (SCHEMA.actions || [])) ACTION_DEFS[a.action] = a;
 
 // await_command is excluded: a live session is already inside the loop.
+// execute_treatment is excluded: it dispatches a plan's treatments, which
+// don't exist in a one-off live command.
 const COMPOSABLE_TYPES = (SCHEMA.action_types || Object.keys(ACTION_DEFS))
-    .filter(t => t !== 'await_command');
+    .filter(t => t !== 'await_command' && t !== 'execute_treatment');
+
+// Fields across action types that are vessel node-ID references — populated
+// from the in-use graph the same way the yaml editor does, falling back to
+// a plain text input when no graph is available yet.
+const VESSEL_FIELDS = new Set(['hotplate', 'source', 'destination', 'vessel']);
 
 const BADGE_CLASS = {
     execute_treatment: 'badge-execute', heat_stir: 'badge-heat_stir',
@@ -231,6 +238,7 @@ function toLabel(key) {
 let queue = [];          // action objects to send
 let deviceRunning = false;
 let cmPreview = null;
+let graphVessels = [];   // Vessel node names from the device's in-use graph
 
 // ────────────────────────────────────────────────────────────────────────────
 // COMPOSER (schema-driven)
@@ -248,6 +256,9 @@ function currentDef() {
 function fieldInputHtml(f) {
     const id = 'cf-' + f.field;
     const def = (f.default != null && String(f.default) !== 'null' && String(f.default) !== 'inherited') ? String(f.default) : '';
+    if (VESSEL_FIELDS.has(f.field)) {
+        return vesselSelectHtml(id, def);
+    }
     if (f.type === 'enum') {
         const opts = (f.allowed_values || []).map(v => `<option value="${v}" ${String(v) === def ? 'selected' : ''}>${v}</option>`).join('');
         return `<select class="form-select" id="${id}">${opts}</select>`;
@@ -263,6 +274,22 @@ function fieldInputHtml(f) {
         return `<input class="form-input" id="${id}" type="number" step="${step}" placeholder="${escHtml(def)}">`;
     }
     return `<input class="form-input" id="${id}" type="text" placeholder="${escHtml(def)}">`;
+}
+
+// Node-select dropdown for vessel-reference fields, populated from
+// graphVessels. Falls back to a plain text input when no graph is loaded.
+function vesselSelectHtml(id, currentVal) {
+    if (!graphVessels.length) {
+        return `<input class="form-input" id="${id}" type="text" value="${escHtml(currentVal)}" placeholder="Node ID (load a graph for dropdown)">`;
+    }
+    let opts = `<option value="">-- select vessel --</option>`;
+    if (currentVal && !graphVessels.includes(currentVal)) {
+        opts += `<option value="${escHtml(currentVal)}" selected>${escHtml(currentVal)}</option>`;
+    }
+    for (const v of graphVessels) {
+        opts += `<option value="${escHtml(v)}" ${v === currentVal ? 'selected' : ''}>${escHtml(v)}</option>`;
+    }
+    return `<select class="form-select" id="${id}">${opts}</select>`;
 }
 
 function fieldGroupHtml(f) {
@@ -487,6 +514,19 @@ async function refreshSent() {
     }
 }
 
+async function loadGraphVessels() {
+    try {
+        const res = await fetch('api/graph');
+        const data = await res.json();
+        const vessels = (data.vessels || []).slice().sort();
+        const changed = JSON.stringify(vessels) !== JSON.stringify(graphVessels);
+        graphVessels = vessels;
+        if (changed) onTypeChange();   // rebuild composer fields with the new dropdown options
+    } catch (e) {
+        console.warn('Could not load graph vessels:', e);
+    }
+}
+
 async function loadConfig() {
     try {
         const res = await fetch('api/config');
@@ -527,8 +567,10 @@ document.addEventListener('DOMContentLoaded', () => {
     loadConfig();
     refreshStatus();
     refreshSent();
+    loadGraphVessels();
     setInterval(refreshStatus, 3000);
     setInterval(refreshSent, 5000);
+    setInterval(loadGraphVessels, 5000);
 });
 </script>
 </body>
