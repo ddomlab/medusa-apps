@@ -40,6 +40,7 @@
         /* ── Status pill ── */
         .status-pill { font-size: 0.75rem; font-weight: 700; padding: 0.35em 0.8em; border: 2px solid; text-transform: uppercase; letter-spacing: 1px; }
         .status-running  { border-color: #28a745; color: #28a745; background: rgba(40,167,69,0.08); }
+        .status-busy     { border-color: #e67e22; color: #e67e22; background: rgba(230,126,34,0.08); }
         .status-idle     { border-color: #888; color: #666; background: #f4f4f4; }
         .status-error    { border-color: #dc3545; color: #dc3545; background: rgba(220,53,69,0.08); }
 
@@ -243,6 +244,7 @@ function toLabel(key) {
 // ────────────────────────────────────────────────────────────────────────────
 let queue = [];          // action objects to send
 let deviceRunning = false;
+let awaitingCommand = false;  // true only while the runner is inside the await_command poll loop
 let cmPreview = null;
 let graphVessels = [];   // Vessel node names from the device's in-use graph
 let graphFiles = [];     // Machine graph filenames available on the device
@@ -414,7 +416,7 @@ function renderQueue() {
 }
 
 function updateSendButton() {
-    document.getElementById('send-queue-btn').disabled = !queue.length || !deviceRunning;
+    document.getElementById('send-queue-btn').disabled = !queue.length || !awaitingCommand;
 }
 
 function updatePreview() {
@@ -498,8 +500,17 @@ async function refreshStatus() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || res.status);
         deviceRunning = !!data.running;
-        pill.className = 'status-pill ' + (deviceRunning ? 'status-running' : 'status-idle');
-        pill.textContent = deviceRunning ? '● RUNNING' : '○ NOT RUNNING';
+        awaitingCommand = deviceRunning && !!data.awaiting_command;
+        if (!deviceRunning) {
+            pill.className = 'status-pill status-idle';
+            pill.textContent = '○ NOT RUNNING';
+        } else if (awaitingCommand) {
+            pill.className = 'status-pill status-running';
+            pill.textContent = '● AWAITING COMMANDS';
+        } else {
+            pill.className = 'status-pill status-busy';
+            pill.textContent = '● RUNNING — NOT AWAITING';
+        }
         detail.textContent = deviceRunning && data.started_at ? 'since ' + data.started_at : '';
         const banner = document.getElementById('intervention-banner');
         if (data.intervention) {
@@ -511,11 +522,12 @@ async function refreshStatus() {
         }
     } catch (e) {
         deviceRunning = false;
+        awaitingCommand = false;
         pill.className = 'status-pill status-error';
         pill.textContent = '✕ UNREACHABLE';
         detail.textContent = '';
     }
-    document.getElementById('end-loop-btn').disabled = !deviceRunning;
+    document.getElementById('end-loop-btn').disabled = !awaitingCommand;
     document.getElementById('start-controls').style.display = deviceRunning ? 'none' : 'flex';
     updateSendButton();
 }
