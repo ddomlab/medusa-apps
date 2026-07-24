@@ -21,6 +21,9 @@ def _load_config(config_path):
         'device_url': None,
         'device_name': 'Device',
         'home_url': '/',
+        # yaml_file passed to /control/start when launching a live-only
+        # session (a program that just enters await_command).
+        'live_control_yaml': '../config/live_control.yaml',
     }
     if config_path and Path(config_path).exists():
         with open(config_path, 'r') as f:
@@ -116,6 +119,28 @@ def create_blueprint(config_path=None):
         if not base_url:
             return jsonify({"error": "No device URL configured"}), 400
         return _proxy(base_url, 'GET', '/control/graph')
+
+    @bp.route('/api/graph_files')
+    def graph_files():
+        """List machine graph files available on the device, for picking a graph_override."""
+        base_url = _get_device_base_url(bp.config_path)
+        if not base_url:
+            return jsonify({"error": "No device URL configured"}), 400
+        return _proxy(base_url, 'GET', '/api/files/graphs', params={'pattern': '*.json'})
+
+    @bp.route('/api/start', methods=['POST'])
+    def start():
+        """Launch the live-only session (a program that just enters await_command)."""
+        base_url = _get_device_base_url(bp.config_path)
+        if not base_url:
+            return jsonify({"error": "No device URL configured"}), 400
+        data = request.get_json(silent=True) or {}
+        config = _load_config(bp.config_path)
+        payload = {
+            'yaml_file': config.get('live_control_yaml', '../config/live_control.yaml'),
+            'graph_override': data.get('graph_override', ''),
+        }
+        return _proxy(base_url, 'POST', '/control/start', json=payload)
 
     @bp.route('/api/command', methods=['GET', 'POST'])
     def command():
