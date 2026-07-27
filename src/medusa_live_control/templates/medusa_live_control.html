@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MEDUSA Live Control</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/yaml/yaml.min.js"></script>
+    <style>
+        * { font-family: "Roboto Mono", monospace; box-sizing: border-box; }
+        body { background-color: #fdfdfd; margin: 0; color: #111; min-height: 100vh; }
+
+        /* ── Header ── */
+        .header { background-color: #fff; border-bottom: 3px solid #000; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; }
+        .logo { display: flex; align-items: center; gap: 0.75rem; text-decoration: none; color: inherit; }
+        .logo:hover { opacity: 0.8; }
+        .logo-icon { width: 28px; height: 28px; }
+        .logo-text { font-size: 1.4rem; font-weight: 700; letter-spacing: 2px; }
+        .logo-sub { font-size: 0.75rem; color: #555; letter-spacing: 1px; margin-top: 2px; }
+        .header-actions { display: flex; gap: 0.75rem; align-items: center; }
+        .start-controls { display: none; gap: 0.5rem; align-items: center; }
+        .start-controls select { width: auto; font-size: 0.8rem; padding: 0.3em 0.5em; }
+
+        /* ── Buttons ── */
+        .btn { font-family: "Roboto Mono", monospace; font-size: 0.875rem; font-weight: 700; padding: 0.6em 1.2em; border: 2px solid #000; cursor: pointer; transition: all 0.15s; display: inline-flex; align-items: center; gap: 0.5rem; background: #fff; color: #111; box-shadow: 3px 3px 0 #888; }
+        .btn:hover { background-color: #f0f0f0; box-shadow: 4px 4px 0 #666; }
+        .btn-primary { background-color: #000; color: #fff; }
+        .btn-primary:hover { background-color: #333; }
+        .btn-success { background-color: #28a745; color: #fff; border-color: #28a745; }
+        .btn-success:hover { background-color: #1e7e34; }
+        .btn-danger { background-color: #dc3545; color: #fff; border-color: #dc3545; }
+        .btn-danger:hover { background-color: #a71d2a; }
+        .btn-sm { padding: 0.35em 0.7em; font-size: 0.75rem; box-shadow: 2px 2px 0 #888; }
+        .btn:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
+
+        /* ── Status pill ── */
+        .status-pill { font-size: 0.75rem; font-weight: 700; padding: 0.35em 0.8em; border: 2px solid; text-transform: uppercase; letter-spacing: 1px; }
+        .status-running  { border-color: #28a745; color: #28a745; background: rgba(40,167,69,0.08); }
+        .status-busy     { border-color: #e67e22; color: #e67e22; background: rgba(230,126,34,0.08); }
+        .status-idle     { border-color: #888; color: #666; background: #f4f4f4; }
+        .status-error    { border-color: #dc3545; color: #dc3545; background: rgba(220,53,69,0.08); }
+
+        /* ── Layout ── */
+        .main-container { display: grid; grid-template-columns: 1fr 400px; min-height: calc(100vh - 65px); }
+        .compose-area { padding: 1.5rem; overflow-y: auto; background-color: #f4f4f4; max-height: calc(100vh - 65px); }
+        .side-panel { background: #fff; border-left: 3px solid #000; display: flex; flex-direction: column; max-height: calc(100vh - 65px); }
+
+        /* ── Intervention banner ── */
+        .intervention-banner { display: none; gap: 0.75rem; align-items: flex-start; background: #fff8e1; border: 2px solid #ffc107; box-shadow: 3px 3px 0 #d5a90a; padding: 0.875rem 1rem; margin-bottom: 1.25rem; }
+
+        /* ── Forms ── */
+        .form-group { margin-bottom: 1rem; }
+        .form-label { font-weight: 700; display: block; margin-bottom: 0.4em; font-size: 0.875rem; }
+        .form-label .req { color: #dc3545; }
+        .form-label .opt { color: #888; font-weight: 400; font-size: 0.75rem; }
+        .form-label .unit { color: #0066cc; font-weight: 400; font-size: 0.75rem; }
+        .form-input, .form-select { width: 100%; padding: 0.55em 0.75em; border: 2px solid #333; font-size: 0.875rem; background: #fff; color: #111; box-shadow: 2px 2px 0 #ccc; font-family: "Roboto Mono", monospace; }
+        .form-input:focus, .form-select:focus { outline: none; box-shadow: 2px 2px 0 #555; border-color: #000; }
+        .form-row { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+        .form-row .form-group { flex: 1; min-width: 160px; }
+        .form-hint { font-size: 0.75rem; color: #666; margin-top: 0.25rem; }
+        .form-section-title { font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; border-bottom: 2px solid #000; padding-bottom: 0.3rem; margin-bottom: 1rem; }
+
+        /* ── Cards ── */
+        .card { border: 2px solid #000; box-shadow: 4px 4px 0 #888; margin-bottom: 1.5rem; background: #fff; }
+        .card-header { padding: 0.75rem 1rem; background: #f8f8f8; border-bottom: 2px solid #000; display: flex; justify-content: space-between; align-items: center; }
+        .card-title { font-weight: 700; font-size: 0.9rem; display: flex; align-items: center; gap: 0.5rem; }
+        .card-body { padding: 1rem; }
+
+        /* ── Optional fields toggle ── */
+        .optional-toggle { font-size: 0.8rem; font-weight: 700; cursor: pointer; user-select: none; padding: 0.5rem 0.75rem; background: #f8f8f8; border: 2px solid #999; box-shadow: 2px 2px 0 #ddd; margin-bottom: 0.75rem; display: inline-block; }
+        .optional-toggle:hover { background: #f0f0f0; }
+        .optional-fields { display: none; border-left: 3px solid #ccc; padding-left: 0.875rem; margin-bottom: 0.5rem; }
+        .optional-fields.open { display: block; }
+
+        /* ── Queue items ── */
+        .queue-item { border: 2px solid #555; margin-bottom: 0.75rem; background: #fff; box-shadow: 2px 2px 0 #ddd; display: flex; justify-content: space-between; align-items: center; padding: 0.6rem 0.875rem; gap: 0.75rem; }
+        .queue-item-info { display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 0; }
+        .queue-item-params { font-size: 0.75rem; color: #555; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .queue-item-actions { display: flex; gap: 0.4rem; flex-shrink: 0; }
+        .action-type-badge { font-size: 0.7rem; font-weight: 700; padding: 0.2em 0.6em; border: 2px solid; text-transform: uppercase; flex-shrink: 0; }
+        .badge-execute   { border-color: #28a745; color: #28a745; background: rgba(40,167,69,0.08); }
+        .badge-heat_stir { border-color: #e74c3c; color: #e74c3c; background: rgba(231,76,60,0.08); }
+        .badge-transfer  { border-color: #3498db; color: #3498db; background: rgba(52,152,219,0.08); }
+        .badge-slack     { border-color: #9b59b6; color: #9b59b6; background: rgba(155,89,182,0.08); }
+        .badge-manual    { border-color: #e67e22; color: #e67e22; background: rgba(230,126,34,0.08); }
+        .badge-gas       { border-color: #666; color: #555; background: rgba(102,102,102,0.08); }
+        .badge-delay     { border-color: #607d8b; color: #607d8b; background: rgba(96,125,139,0.08); }
+        .badge-await     { border-color: #8e44ad; color: #8e44ad; background: rgba(142,68,173,0.08); }
+        .badge-tbd       { border-color: #aaa; color: #aaa; background: #f8f8f8; }
+        .empty-hint { font-size: 0.8rem; color: #888; padding: 1rem; text-align: center; border: 2px dashed #ccc; }
+
+        /* ── Side panel ── */
+        .panel-section-header { padding: 0.75rem 1rem; border-bottom: 2px solid #000; display: flex; justify-content: space-between; align-items: center; background: #fff; }
+        .panel-section-title { font-weight: 700; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; }
+        .preview-body { flex: 1 1 45%; min-height: 140px; overflow: hidden; background: #282a36; }
+        #yaml-preview-cm { height: 100%; }
+        #yaml-preview-cm .CodeMirror { height: 100%; font-family: "Roboto Mono", monospace; font-size: 0.8rem; line-height: 1.6; border: none; }
+        .sent-body { flex: 1 1 55%; overflow-y: auto; padding: 0.875rem 1rem; border-top: 3px solid #000; background: #fafafa; }
+        .sent-item { display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.6rem; border: 2px solid #ccc; background: #fff; margin-bottom: 0.5rem; box-shadow: 2px 2px 0 #e5e5e5; }
+        .sent-item-params { font-size: 0.72rem; color: #555; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+        /* ── Toasts ── */
+        .toast-container { position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 2000; display: flex; flex-direction: column; gap: 0.5rem; }
+        .toast { background: #fff; border: 2px solid #000; border-left: 6px solid #17a2b8; padding: 1rem 1.25rem; box-shadow: 4px 4px 0 #888; font-weight: 700; font-size: 0.85rem; max-width: 400px; }
+        .toast-success { border-left-color: #28a745; }
+        .toast-error   { border-left-color: #dc3545; }
+        .toast-info    { border-left-color: #17a2b8; }
+    </style>
+</head>
+<body>
+
+<!-- ================================================================== HEADER -->
+<header class="header">
+    <a class="logo" href="{{ config.home_url }}">
+        <svg class="logo-icon" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="6">
+            <circle cx="50" cy="35" r="20"/>
+            <path d="M30 55 Q20 80 15 95 M40 55 Q35 75 30 95 M50 55 L50 95 M60 55 Q65 75 70 95 M70 55 Q80 80 85 95"/>
+        </svg>
+        <div>
+            <div class="logo-text">MEDUSA</div>
+            <div class="logo-sub">LIVE CONTROL</div>
+        </div>
+    </a>
+    <div class="header-actions">
+        <span class="status-pill status-idle" id="status-pill">CONNECTING…</span>
+        <span style="font-size:0.75rem; color:#555;" id="status-detail"></span>
+        <div class="start-controls" id="start-controls">
+            <select class="form-select" id="graph-select" title="Machine graph to start the live session with"></select>
+            <button class="btn btn-success btn-sm" id="run-live-btn" onclick="startLiveSession()" title="Start a live-only session (awaits commands)"><span>▶</span> Run</button>
+        </div>
+        <button class="btn btn-danger" id="end-loop-btn" onclick="endLiveLoop()" disabled title="Send exit_await_command to end the runner's live command loop"><span>⏹</span> End Live Loop</button>
+    </div>
+</header>
+
+<!-- ================================================================== MAIN -->
+<div class="main-container">
+
+    <!-- ── Compose area ── -->
+    <div class="compose-area">
+
+        <div class="intervention-banner" id="intervention-banner">
+            <span style="font-size:1.2rem; line-height:1.3; flex-shrink:0;">⚠</span>
+            <div>
+                <div style="font-weight:700; font-size:0.85rem; margin-bottom:0.25rem;">Manual Intervention Pending</div>
+                <div style="font-size:0.8rem; line-height:1.5;" id="intervention-msg"></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">🎛️ Compose Action</div>
+                <select class="form-select" id="action-type-select" style="width:auto; font-size:0.8rem; padding:0.3em 0.5em;" onchange="onTypeChange()"></select>
+            </div>
+            <div class="card-body">
+                <div class="form-hint" id="action-description" style="margin:0 0 1rem 0;"></div>
+                <div id="composer-fields"></div>
+                <div style="display:flex; justify-content:flex-end; margin-top:0.5rem;">
+                    <button class="btn btn-primary" onclick="addToQueue()"><span>＋</span> Add to Queue</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">📤 Queue <span id="queue-count" style="font-weight:400; font-size:0.8rem; color:#555;"></span></div>
+                <div style="display:flex; gap:0.5rem;">
+                    <button class="btn btn-sm" onclick="clearQueue()" id="clear-queue-btn">✕ Clear</button>
+                    <button class="btn btn-success btn-sm" onclick="sendQueue()" id="send-queue-btn" disabled><span>🚀</span> Send to Runner</button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div id="queue-list"><div class="empty-hint">Queue is empty. Compose an action above.</div></div>
+                <div class="form-hint" style="margin-top:0.75rem;">Sending appends the queued actions to the live command file. The runner executes them on its next poll — only while it is inside an <b>await_command</b> loop.</div>
+            </div>
+        </div>
+
+    </div><!-- end compose-area -->
+
+    <!-- ── Side panel ── -->
+    <div class="side-panel">
+        <div class="panel-section-header">
+            <div class="panel-section-title">Queue YAML</div>
+            <button class="btn btn-sm" onclick="copyQueueYaml()">Copy</button>
+        </div>
+        <div class="preview-body">
+            <div id="yaml-preview-cm"></div>
+        </div>
+        <div class="panel-section-header" style="border-top:none;">
+            <div class="panel-section-title">Sent This Session</div>
+            <span style="font-size:0.72rem; color:#888;" id="sent-hint"></span>
+        </div>
+        <div class="sent-body" id="sent-list">
+            <div class="empty-hint">Nothing sent yet.</div>
+        </div>
+    </div>
+
+</div><!-- end main-container -->
+
+<!-- ================================================================== TOASTS -->
+<div class="toast-container" id="toast-container"></div>
+
+<!-- ================================================================== SCRIPT -->
+<script>
+// ────────────────────────────────────────────────────────────────────────────
+// SCHEMA  (injected by Flask from the yaml editor's schema.yaml)
+// ────────────────────────────────────────────────────────────────────────────
+const SCHEMA = {{ schema_json | safe }};
+
+const ACTION_DEFS = {};
+for (const a of (SCHEMA.actions || [])) ACTION_DEFS[a.action] = a;
+
+// await_command is excluded: a live session is already inside the loop.
+// execute_treatment is excluded: it dispatches a plan's treatments, which
+// don't exist in a one-off live command.
+const COMPOSABLE_TYPES = (SCHEMA.action_types || Object.keys(ACTION_DEFS))
+    .filter(t => t !== 'await_command' && t !== 'execute_treatment');
+
+// Fields across action types that are vessel node-ID references — populated
+// from the in-use graph the same way the yaml editor does, falling back to
+// a plain text input when no graph is available yet.
+const VESSEL_FIELDS = new Set(['hotplate', 'source', 'destination', 'vessel']);
+
+const BADGE_CLASS = {
+    execute_treatment: 'badge-execute', heat_stir: 'badge-heat_stir',
+    transfer: 'badge-transfer', slack_alert: 'badge-slack',
+    manual_intervention: 'badge-manual', delay: 'badge-delay',
+    await_command: 'badge-await', exit_await_command: 'badge-await',
+    exchange_atmosphere: 'badge-gas', gas_connection: 'badge-gas'
+};
+
+function badgeFor(type) { return BADGE_CLASS[type] || 'badge-tbd'; }
+function toLabel(key) {
+    const special = { id: 'ID', rpm: 'RPM', ml: 'mL' };
+    return key.split('_').map(w => special[w.toLowerCase()] || (w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// STATE
+// ────────────────────────────────────────────────────────────────────────────
+let queue = [];          // action objects to send
+let deviceRunning = false;
+let awaitingCommand = false;  // true only while the runner is inside the await_command poll loop
+let cmPreview = null;
+let graphVessels = [];   // Vessel node names from the device's in-use graph
+let graphFiles = [];     // Machine graph filenames available on the device
+
+// ────────────────────────────────────────────────────────────────────────────
+// COMPOSER (schema-driven)
+// ────────────────────────────────────────────────────────────────────────────
+function initComposer() {
+    const sel = document.getElementById('action-type-select');
+    sel.innerHTML = COMPOSABLE_TYPES.map(t => `<option value="${t}">${t}</option>`).join('');
+    onTypeChange();
+}
+
+function currentDef() {
+    return ACTION_DEFS[document.getElementById('action-type-select').value] || { fields: [] };
+}
+
+function fieldInputHtml(f) {
+    const id = 'cf-' + f.field;
+    const def = (f.default != null && String(f.default) !== 'null' && String(f.default) !== 'inherited') ? String(f.default) : '';
+    if (VESSEL_FIELDS.has(f.field)) {
+        return vesselSelectHtml(id, def);
+    }
+    if (f.type === 'enum') {
+        const opts = (f.allowed_values || []).map(v => `<option value="${v}" ${String(v) === def ? 'selected' : ''}>${v}</option>`).join('');
+        return `<select class="form-select" id="${id}">${opts}</select>`;
+    }
+    if (f.type === 'bool') {
+        const required = f.visibility === 'required';
+        const opts = (required ? [] : [`<option value="">(default${def ? ': ' + def : ''})</option>`])
+            .concat(['true', 'false'].map(v => `<option value="${v}" ${required && v === (def || 'false') ? 'selected' : ''}>${v}</option>`));
+        return `<select class="form-select" id="${id}">${opts.join('')}</select>`;
+    }
+    if (f.type === 'float' || f.type === 'int') {
+        const step = f.type === 'int' ? '1' : 'any';
+        return `<input class="form-input" id="${id}" type="number" step="${step}" placeholder="${escHtml(def)}">`;
+    }
+    return `<input class="form-input" id="${id}" type="text" placeholder="${escHtml(def)}">`;
+}
+
+// Node-select dropdown for vessel-reference fields, populated from
+// graphVessels. Falls back to a plain text input when no graph is loaded.
+function vesselSelectHtml(id, currentVal) {
+    if (!graphVessels.length) {
+        return `<input class="form-input" id="${id}" type="text" value="${escHtml(currentVal)}" placeholder="Node ID (load a graph for dropdown)">`;
+    }
+    let opts = `<option value="">-- select vessel --</option>`;
+    if (currentVal && !graphVessels.includes(currentVal)) {
+        opts += `<option value="${escHtml(currentVal)}" selected>${escHtml(currentVal)}</option>`;
+    }
+    for (const v of graphVessels) {
+        opts += `<option value="${escHtml(v)}" ${v === currentVal ? 'selected' : ''}>${escHtml(v)}</option>`;
+    }
+    return `<select class="form-select" id="${id}">${opts}</select>`;
+}
+
+function fieldGroupHtml(f) {
+    const required = f.visibility === 'required';
+    return `
+<div class="form-group">
+    <label class="form-label">${toLabel(f.field)}
+        ${f.units ? `<span class="unit">${escHtml(f.units)}</span>` : ''}
+        ${required ? '<span class="req">*</span>' : '<span class="opt">(optional)</span>'}
+    </label>
+    ${fieldInputHtml(f)}
+    ${f.description ? `<div class="form-hint">${escHtml(f.description)}</div>` : ''}
+</div>`;
+}
+
+function chunkRows(fields) {
+    let html = '';
+    for (let i = 0; i < fields.length; i += 3) {
+        html += `<div class="form-row">${fields.slice(i, i + 3).map(fieldGroupHtml).join('')}</div>`;
+    }
+    return html;
+}
+
+function onTypeChange() {
+    const def = currentDef();
+    document.getElementById('action-description').textContent = def.description || '';
+    const fields = (def.fields || []).filter(f => f.visibility !== 'hidden');
+    const required = fields.filter(f => f.visibility === 'required');
+    const optional = fields.filter(f => f.visibility !== 'required');
+    let html = chunkRows(required);
+    if (optional.length) {
+        html += `<div class="optional-toggle" onclick="toggleOptional(this)">▸ Optional parameters (${optional.length})</div>
+                 <div class="optional-fields" id="optional-fields">${chunkRows(optional)}</div>`;
+    }
+    if (!fields.length) html = '<div class="form-hint" style="padding:0.25rem 0;">No parameters for this action.</div>';
+    document.getElementById('composer-fields').innerHTML = html;
+}
+
+function toggleOptional(el) {
+    const box = document.getElementById('optional-fields');
+    const open = box.classList.toggle('open');
+    el.textContent = `${open ? '▾' : '▸'} Optional parameters (${box.querySelectorAll('.form-group').length})`;
+}
+
+function collectAction() {
+    const type = document.getElementById('action-type-select').value;
+    const def = currentDef();
+    const obj = { action: type };
+    for (const f of (def.fields || [])) {
+        if (f.visibility === 'hidden') continue;
+        const el = document.getElementById('cf-' + f.field);
+        if (!el) continue;
+        const raw = el.value.trim();
+        if (raw === '') {
+            if (f.visibility === 'required') { showToast(`${toLabel(f.field)} is required.`, 'error'); return null; }
+            continue;
+        }
+        if (f.type === 'float')      obj[f.field] = Number(raw);
+        else if (f.type === 'int')   obj[f.field] = parseInt(raw);
+        else if (f.type === 'bool')  obj[f.field] = raw === 'true';
+        else                         obj[f.field] = raw;
+        if ((f.type === 'float' || f.type === 'int') && isNaN(obj[f.field])) {
+            showToast(`${toLabel(f.field)} must be a number.`, 'error'); return null;
+        }
+    }
+    return obj;
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// QUEUE
+// ────────────────────────────────────────────────────────────────────────────
+function addToQueue() {
+    const obj = collectAction();
+    if (!obj) return;
+    queue.push(obj);
+    renderQueue();
+    onTypeChange();   // reset the form
+}
+
+function removeFromQueue(i) { queue.splice(i, 1); renderQueue(); }
+function moveInQueue(i, dir) {
+    const j = i + dir;
+    if (j < 0 || j >= queue.length) return;
+    [queue[i], queue[j]] = [queue[j], queue[i]];
+    renderQueue();
+}
+function clearQueue() { queue = []; renderQueue(); }
+
+function paramsSummary(obj) {
+    return Object.entries(obj).filter(([k]) => k !== 'action')
+        .map(([k, v]) => `${k}: ${v}`).join('  ·  ') || '—';
+}
+
+function renderQueue() {
+    const list = document.getElementById('queue-list');
+    document.getElementById('queue-count').textContent = queue.length ? `(${queue.length})` : '';
+    if (!queue.length) {
+        list.innerHTML = '<div class="empty-hint">Queue is empty. Compose an action above.</div>';
+    } else {
+        list.innerHTML = queue.map((a, i) => `
+<div class="queue-item">
+    <div class="queue-item-info">
+        <span class="action-type-badge ${badgeFor(a.action)}">${escHtml(a.action)}</span>
+        <span class="queue-item-params">${escHtml(paramsSummary(a))}</span>
+    </div>
+    <div class="queue-item-actions">
+        <button class="btn btn-sm" onclick="moveInQueue(${i},-1)" title="Move up">↑</button>
+        <button class="btn btn-sm" onclick="moveInQueue(${i},1)" title="Move down">↓</button>
+        <button class="btn btn-sm btn-danger" onclick="removeFromQueue(${i})">✕</button>
+    </div>
+</div>`).join('');
+    }
+    updateSendButton();
+    updatePreview();
+}
+
+function updateSendButton() {
+    document.getElementById('send-queue-btn').disabled = !queue.length || !awaitingCommand;
+}
+
+function updatePreview() {
+    if (!cmPreview) return;
+    const text = queue.length ? jsyaml.dump(queue, { lineWidth: -1, noRefs: true, sortKeys: false })
+                              : '# Queued actions appear here as YAML…';
+    cmPreview.setValue(text);
+}
+
+function copyQueueYaml() {
+    navigator.clipboard.writeText(cmPreview ? cmPreview.getValue() : '')
+        .then(() => showToast('Copied to clipboard.', 'info'));
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// DEVICE COMMS
+// ────────────────────────────────────────────────────────────────────────────
+async function sendQueue() {
+    if (!queue.length) return;
+    try {
+        const res = await fetch('api/command', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ actions: queue }),
+        });
+        const data = await res.json();
+        if (!res.ok) { showToast('Send failed: ' + (data.error || res.status), 'error'); return; }
+        showToast(`Sent ${data.queued != null ? data.queued : queue.length} action(s) to the runner.`, 'success');
+        queue = [];
+        renderQueue();
+        refreshSent();
+    } catch (e) {
+        showToast('Send failed: ' + e.message, 'error');
+    }
+}
+
+async function startLiveSession() {
+    const graphOverride = document.getElementById('graph-select').value;
+    if (!graphOverride) { showToast('Select a graph file first.', 'error'); return; }
+    const btn = document.getElementById('run-live-btn');
+    btn.disabled = true;
+    try {
+        const res = await fetch('api/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ graph_override: graphOverride }),
+        });
+        const data = await res.json();
+        if (!res.ok) { showToast('Start failed: ' + (data.error || res.status), 'error'); return; }
+        showToast('Live session started.', 'success');
+        refreshStatus();
+    } catch (e) {
+        showToast('Start failed: ' + e.message, 'error');
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+async function endLiveLoop() {
+    if (!confirm('Send exit_await_command? This ends the runner\'s live command loop and the experiment continues with its plan.')) return;
+    try {
+        const res = await fetch('api/command', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'exit_await_command' }),
+        });
+        const data = await res.json();
+        if (!res.ok) { showToast('Failed: ' + (data.error || res.status), 'error'); return; }
+        showToast('exit_await_command sent — live loop will end on next poll.', 'success');
+        refreshSent();
+    } catch (e) {
+        showToast('Failed: ' + e.message, 'error');
+    }
+}
+
+async function refreshStatus() {
+    const pill = document.getElementById('status-pill');
+    const detail = document.getElementById('status-detail');
+    try {
+        const res = await fetch('api/status');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || res.status);
+        deviceRunning = !!data.running;
+        awaitingCommand = deviceRunning && !!data.awaiting_command;
+        if (!deviceRunning) {
+            pill.className = 'status-pill status-idle';
+            pill.textContent = '○ NOT RUNNING';
+        } else if (awaitingCommand) {
+            pill.className = 'status-pill status-running';
+            pill.textContent = '● AWAITING COMMANDS';
+        } else {
+            pill.className = 'status-pill status-busy';
+            pill.textContent = '● RUNNING — NOT AWAITING';
+        }
+        detail.textContent = deviceRunning && data.started_at ? 'since ' + data.started_at : '';
+        const banner = document.getElementById('intervention-banner');
+        if (data.intervention) {
+            banner.style.display = 'flex';
+            document.getElementById('intervention-msg').textContent =
+                typeof data.intervention === 'string' ? data.intervention : (data.intervention.message || JSON.stringify(data.intervention));
+        } else {
+            banner.style.display = 'none';
+        }
+    } catch (e) {
+        deviceRunning = false;
+        awaitingCommand = false;
+        pill.className = 'status-pill status-error';
+        pill.textContent = '✕ UNREACHABLE';
+        detail.textContent = '';
+    }
+    document.getElementById('end-loop-btn').disabled = !awaitingCommand;
+    document.getElementById('start-controls').style.display = deviceRunning ? 'none' : 'flex';
+    updateSendButton();
+}
+
+async function refreshSent() {
+    const list = document.getElementById('sent-list');
+    const hint = document.getElementById('sent-hint');
+    try {
+        const res = await fetch('api/command');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || res.status);
+        const actions = data.actions || [];
+        hint.textContent = data.available ? `${actions.length} action(s)` : 'no live session file';
+        if (!actions.length) {
+            list.innerHTML = '<div class="empty-hint">Nothing sent yet.</div>';
+            return;
+        }
+        list.innerHTML = actions.map(a => `
+<div class="sent-item">
+    <span class="action-type-badge ${badgeFor(a.action)}">${escHtml(a.action || '?')}</span>
+    <span class="sent-item-params">${escHtml(paramsSummary(a))}</span>
+</div>`).join('');
+    } catch (e) {
+        hint.textContent = '';
+        list.innerHTML = `<div class="empty-hint">Could not load sent commands: ${escHtml(e.message)}</div>`;
+    }
+}
+
+async function loadGraphVessels() {
+    try {
+        const res = await fetch('api/graph');
+        const data = await res.json();
+        const vessels = (data.vessels || []).slice().sort();
+        const changed = JSON.stringify(vessels) !== JSON.stringify(graphVessels);
+        graphVessels = vessels;
+        if (changed) onTypeChange();   // rebuild composer fields with the new dropdown options
+    } catch (e) {
+        console.warn('Could not load graph vessels:', e);
+    }
+}
+
+async function loadGraphFiles() {
+    try {
+        const res = await fetch('api/graph_files');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || res.status);
+        const files = (data.files || []).slice().sort();
+        const changed = JSON.stringify(files) !== JSON.stringify(graphFiles);
+        graphFiles = files;
+        if (changed) renderGraphSelect();
+    } catch (e) {
+        console.warn('Could not load graph files:', e);
+    }
+}
+
+function renderGraphSelect() {
+    const sel = document.getElementById('graph-select');
+    const current = sel.value;
+    sel.innerHTML = graphFiles.length
+        ? graphFiles.map(f => `<option value="${escHtml(f)}" ${f === current ? 'selected' : ''}>${escHtml(f)}</option>`).join('')
+        : '<option value="">(no graph files found)</option>';
+}
+
+async function loadConfig() {
+    try {
+        const res = await fetch('api/config');
+        const cfg = await res.json();
+        if (!cfg.device_url) {
+            showToast('No device URL configured — live control is disabled.', 'error');
+        }
+    } catch (e) { console.error('Failed to load config', e); }
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// TOAST / UTILS
+// ────────────────────────────────────────────────────────────────────────────
+function showToast(msg, type = 'info') {
+    const container = document.getElementById('toast-container');
+    const div = document.createElement('div');
+    div.className = 'toast toast-' + type;
+    div.textContent = msg;
+    container.appendChild(div);
+    setTimeout(() => { div.style.opacity = '0'; div.style.transition = 'opacity 0.4s'; setTimeout(() => div.remove(), 400); }, 3000);
+}
+
+function escHtml(str) {
+    if (str == null) return '';
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// INIT
+// ────────────────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+    cmPreview = CodeMirror(document.getElementById('yaml-preview-cm'), {
+        mode: 'yaml', theme: 'dracula', lineNumbers: true, readOnly: true,
+        value: '# Queued actions appear here as YAML…',
+    });
+    initComposer();
+    renderQueue();
+    loadConfig();
+    refreshStatus();
+    refreshSent();
+    loadGraphVessels();
+    loadGraphFiles();
+    setInterval(refreshStatus, 3000);
+    setInterval(refreshSent, 5000);
+    setInterval(loadGraphVessels, 5000);
+    setInterval(loadGraphFiles, 5000);
+});
+</script>
+</body>
+</html>

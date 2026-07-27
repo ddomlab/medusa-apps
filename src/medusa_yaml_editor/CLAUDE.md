@@ -20,7 +20,7 @@ The output of this tool is a `.yaml` file that is executed by `MedusaYAML.py`, a
 A valid experiment YAML has exactly three top-level keys:
 
 ### `metadata`
-Flat key-value configuration for the experiment. Contains the experiment name, hardware config path, log file path, transfer ordering preference, and **global transfer parameter defaults** (draw speed, flush count, etc.). These defaults cascade down to treatments unless overridden.
+Flat key-value configuration for the experiment. Contains the experiment name, hardware graph filename (`graph_layout`, a bare filename resolved against the MEDUSA `graphs/` directory), log file path, transfer ordering preference, and **global transfer parameter defaults** (draw speed, flush count, etc.). These defaults cascade down to treatments unless overridden.
 
 ### `experiment`
 An ordered list of **stages**. Each stage has a name (`stage:`), a time offset from t=0 (`at:`, formatted as `XhYmZs` e.g. `24h`, `1h30m`), and an ordered list of **actions**. Stages are executed chronologically; the interpreter sleeps between them.
@@ -50,6 +50,8 @@ Each stage contains an ordered list of actions. The action type is determined by
 - `transfer` — explicit one-off transfer with `source`, `destination`, `volume_mL`, and optional transfer param overrides
 - `slack_alert` — `message`
 - `manual_intervention` — `message`; pauses execution and waits for keyboard input
+- `await_command` — optional `command_file`, `poll_interval`; enters a live loop polling the command file and executing actions appended to it
+- `exit_await_command` — no parameters; ends a live command loop when appended to the command file (silent no-op as a plan action)
 - `exchange_atmosphere` — TBD, render as disabled/greyed out
 - `gas_connection` — TBD, render as disabled/greyed out
 

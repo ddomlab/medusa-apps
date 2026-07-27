@@ -3,7 +3,7 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "medusa-graph-editor"
+name = "medusa-apps"
 version = "0.1.0"
 description = "A Flask Blueprint for visual configuration of the MEDUSA automated chemistry platform"
 readme = "README.md"
@@ -39,13 +39,14 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/your-org/medusa-graph-editor"
-Documentation = "https://github.com/your-org/medusa-graph-editor#readme"
+Homepage = "https://github.com/your-org/medusa-apps"
+Documentation = "https://github.com/your-org/medusa-apps#readme"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["medusa_graph_editor*", "medusa_file_management*", "medusa_yaml_editor*"]
+include = ["medusa_graph_editor*", "medusa_file_management*", "medusa_yaml_editor*", "medusa_live_control*"]
 
 [tool.setuptools.package-data]
 medusa_graph_editor = ["templates/*.html", "static/*"]
 medusa_yaml_editor = ["templates/*.html", "schema.yaml"]
+medusa_live_control = ["templates/*.html"]

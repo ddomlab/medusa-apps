@@ -31,7 +31,7 @@ metadata:
   - field: graph_layout
     type: string
     visibility: required
-    description: "Path to the hardware graph JSON config file."
+    description: "Bare filename of the hardware graph JSON (e.g. 10Valve_6BlueValve.json), resolved against the MEDUSA graphs/ directory. Legacy config/-prefixed paths still load (the runner falls back to the basename)."
 
   - field: log_file
     type: string
@@ -68,7 +68,7 @@ metadata:
     type: float
     visibility: optional
     default: 1.0
-    units: mL/min
+    units: mL/s
     section: ~
     description: "Syringe draw speed."
 
@@ -76,7 +76,7 @@ metadata:
     type: float
     visibility: optional
     default: 1.0
-    units: mL/min
+    units: mL/s
     section: ~
     description: "Syringe dispense speed."
 
@@ -115,7 +115,7 @@ metadata:
     type: float
     visibility: optional
     default: 4.0
-    units: mL/min
+    units: mL/s
     section: Rinse
     description: "Speed used during rinse cycles."
 
@@ -132,7 +132,7 @@ metadata:
     type: float
     visibility: optional
     default: 4.0
-    units: mL/min
+    units: mL/s
     section: Flush
     description: "Speed used during flush."
 
@@ -196,6 +196,8 @@ action_types:
   - slack_alert
   - manual_intervention
   - delay
+  - await_command
+  - exit_await_command
   - exchange_atmosphere   # TBD — parsed but not executed
   - gas_connection        # TBD — parsed but not executed
 
@@ -255,14 +257,14 @@ actions:
         type: float
         visibility: optional
         default: inherited
-        units: mL/min
+        units: mL/s
         description: "Override draw speed for this transfer."
 
       - field: dispense_speed
         type: float
         visibility: optional
         default: inherited
-        units: mL/min
+        units: mL/s
         description: "Override dispense speed for this transfer."
 
       - field: clean_count
@@ -294,7 +296,7 @@ actions:
         type: float
         visibility: optional
         default: inherited
-        units: mL/min
+        units: mL/s
         description: "Override rinse speed for this transfer."
 
       - field: flush
@@ -307,7 +309,7 @@ actions:
         type: float
         visibility: optional
         default: inherited
-        units: mL/min
+        units: mL/s
         description: "Override flush speed for this transfer."
 
       - field: flush_volume
@@ -360,6 +362,26 @@ actions:
         visibility: required
         description: "Duration to hold (e.g: 5s, 10m, 1h30m).\nMake sure that delay will not cause the stage to overlap with the next stage, as stages are executed sequentially and an overlap may cause an error"
         
+  - action: await_command
+    description: "Enter a live command loop: poll a command file and execute actions appended to it as they arrive. The file is deleted on entry, then read as a YAML list of raw actions. Appending '- action: exit_await_command' ends the loop. Skipped in --dry-run."
+    fields:
+      - field: command_file
+        type: string
+        visibility: optional
+        default: /tmp/medusa_live_commands.yaml
+        description: "Path of the YAML command file to poll for appended actions."
+
+      - field: poll_interval
+        type: float
+        visibility: optional
+        default: 2.0
+        units: s
+        description: "Seconds between polls of the command file."
+
+  - action: exit_await_command
+    description: "Ends a live command loop when appended to the command file. As a plan action (outside a loop) it is a silent no-op."
+    fields: []
+
   - action: exchange_atmosphere
     description: "High-level atmosphere exchange (atmos_change). Supports schlenk, pump-driven, and flush strategies."
     fields:
@@ -416,7 +438,7 @@ actions:
         type: float
         visibility: optional
         default: null
-        units: mL/min
+        units: mL/s
         description: "Draw/dispense speed (pump only)."
 
       - field: flush_time
@@ -491,14 +513,14 @@ treatment:
     type: float
     visibility: optional
     default: inherited
-    units: mL/min
+    units: mL/s
     description: "Override draw speed for all transfers in this treatment."
 
   - field: dispense_speed
     type: float
     visibility: optional
     default: inherited
-    units: mL/min
+    units: mL/s
     description: "Override dispense speed for all transfers in this treatment."
 
   - field: clean_count
@@ -530,7 +552,7 @@ treatment:
     type: float
     visibility: optional
     default: inherited
-    units: mL/min
+    units: mL/s
     description: "Override rinse speed for all transfers in this treatment."
 
   - field: flush
@@ -543,7 +565,7 @@ treatment:
     type: float
     visibility: optional
     default: inherited
-    units: mL/min
+    units: mL/s
     description: "Override flush speed for all transfers in this treatment."
 
   - field: flush_volume

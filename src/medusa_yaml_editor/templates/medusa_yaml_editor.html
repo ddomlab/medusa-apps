@@ -116,6 +116,7 @@
         .badge-manual    { border-color: #e67e22; color: #e67e22; background: rgba(230,126,34,0.08); }
         .badge-gas       { border-color: #666; color: #555; background: rgba(102,102,102,0.08); }
         .badge-delay     { border-color: #607d8b; color: #607d8b; background: rgba(96,125,139,0.08); }
+        .badge-await     { border-color: #8e44ad; color: #8e44ad; background: rgba(142,68,173,0.08); }
         .badge-tbd       { border-color: #aaa; color: #aaa; background: #f8f8f8; }
         .action-body { padding: 0.875rem; }
 
@@ -198,6 +199,13 @@
         .save-as-row input { flex: 1; }
         .empty-state { text-align: center; padding: 2rem 1.5rem; color: #666; }
         .empty-state-text { font-size: 0.875rem; }
+
+        /* ── Schema editor modal ── */
+        .schema-modal { max-width: 950px; width: 92%; height: 85vh; max-height: 85vh; display: flex; flex-direction: column; overflow: hidden; }
+        .schema-modal .modal-body { flex: 1; padding: 0; overflow: hidden; display: flex; flex-direction: column; background: #282a36; }
+        #schema-editor-cm { flex: 1; overflow: hidden; }
+        #schema-editor-cm .CodeMirror { height: 100%; font-family: "Roboto Mono", monospace; font-size: 0.8rem; line-height: 1.6; border: none; }
+        .schema-path-hint { font-size: 0.7rem; color: #888; margin-right: auto; align-self: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     </style>
 </head>
 <body>
@@ -220,6 +228,7 @@
         <input type="file" id="load-file" accept=".yaml,.yml" style="position:absolute;left:-9999px;width:0;height:0;overflow:hidden;">
         <button class="btn" onclick="saveYaml()"><span>💾</span> Save YAML</button>
         <button class="btn" onclick="newExperiment()"><span>+</span> New</button>
+        <button class="btn" onclick="openSchemaEditor()" title="Edit the editor schema (schema.yaml)"><span>⚙️</span> Schema</button>
     </div>
 </header>
 
@@ -335,6 +344,27 @@
 
 <!-- ================================================================== TOASTS -->
 <div class="toast-container" id="toast-container"></div>
+
+<!-- ================================================================== SCHEMA EDITOR MODAL -->
+<div class="modal-overlay" id="schema-editor-modal">
+    <div class="modal schema-modal">
+        <div class="modal-header">
+            <h3 class="modal-title">⚙️ Edit Schema (schema.yaml)</h3>
+            <div style="display:flex; align-items:center; gap:0.6rem;">
+                <span id="schema-editor-status" class="editor-status" style="display:none;"></span>
+                <button class="modal-close" onclick="closeSchemaEditor()">&times;</button>
+            </div>
+        </div>
+        <div class="modal-body">
+            <div id="schema-editor-cm"></div>
+        </div>
+        <div class="modal-footer">
+            <span class="schema-path-hint" id="schema-path-hint"></span>
+            <button class="btn" onclick="closeSchemaEditor()">Cancel</button>
+            <button class="btn btn-primary" onclick="saveSchema()">💾 Save &amp; Reload</button>
+        </div>
+    </div>
+</div>
 
 <!-- ================================================================== FILE BROWSER MODAL -->
 <div class="modal-overlay" id="file-browser-modal">
@@ -482,14 +512,16 @@ function populateGraphLayoutSelect() {
 }
 
 function _graphLayoutFilename() {
+    // Legacy YAMLs stored paths like "config/x.json"; the runner now resolves
+    // bare filenames against MEDUSA/graphs/ (falling back to the basename).
     const layout = state.metadata.graph_layout || '';
-    return layout.startsWith('config/') ? layout.slice('config/'.length) : layout;
+    return layout.split('/').pop();
 }
 
 async function onGraphLayoutChange() {
     const sel = document.getElementById('meta-graph-layout');
     const filename = sel.value;
-    state.metadata.graph_layout = filename ? 'config/' + filename : '';
+    state.metadata.graph_layout = filename;
     if (filename) {
         await loadGraphNodes(filename);
     } else {
@@ -649,7 +681,7 @@ function onMetaChange() {
     const m = state.metadata;
     m.name           = document.getElementById('meta-name').value.trim();
     const glSel      = document.getElementById('meta-graph-layout');
-    m.graph_layout   = glSel.value ? 'config/' + glSel.value : '';
+    m.graph_layout   = glSel.value;
     m.log_file       = document.getElementById('meta-log-file').value.trim();
     m.transfer_order = document.getElementById('meta-transfer-order').value;
     m.notes          = document.getElementById('meta-notes').value;
@@ -830,6 +862,8 @@ function renderStageCard(s, idx, isOutOfOrder = false) {
         <option value="slack_alert">slack_alert</option>
         <option value="manual_intervention">manual_intervention</option>
         <option value="delay">delay</option>
+        <option value="await_command">await_command</option>
+        <option value="exit_await_command">exit_await_command</option>
         <option value="exchange_atmosphere">exchange_atmosphere</option>
         <option value="gas_connection">gas_connection</option>`;
 
@@ -910,6 +944,8 @@ function newAction(type) {
         case 'slack_alert':        return { ...base, message: '' };
         case 'manual_intervention':return { ...base, message: '' };
         case 'delay':              return { ...base, duration: '' };
+        case 'await_command':      return { ...base, command_file: '', poll_interval: '' };
+        case 'exit_await_command': return { ...base };
         case 'exchange_atmosphere':return { ...base, vessel: '', method: 'auto', cycles: '3', delay: '5', vacuum_time: '', pump_id: '', volume_mL: '', speed: '', flush_time: '' };
         case 'gas_connection':     return { ...base, vessel: '', refill: false, vacuum: false };
         default:                   return base;
@@ -984,6 +1020,7 @@ function renderActionItem(stageId, a, idx, total) {
         execute_treatment: 'badge-execute', heat_stir: 'badge-heat_stir',
         transfer: 'badge-transfer', slack_alert: 'badge-slack',
         manual_intervention: 'badge-manual', delay: 'badge-delay',
+        await_command: 'badge-await', exit_await_command: 'badge-await',
         exchange_atmosphere: 'badge-gas', gas_connection: 'badge-gas'
     }[a.type] || 'badge-tbd';
 
@@ -1044,6 +1081,23 @@ ${renderOverrideFields(stageId, a.id, a.overrides, 'action')}`;
     <input class="form-input" value="${escHtml(a.duration)}" oninput="onActionField('${stageId}','${a.id}','duration',this.value)" placeholder="e.g. 5s, 10m, 1h30m">
     <div class="form-hint">Stage time will advance by this amount. Ensure it does not cause the stage to overlap with the next.</div>
 </div>`;
+            break;
+        case 'await_command':
+            bodyHtml = `
+<div class="form-row">
+    <div class="form-group">
+        <label class="form-label">Command File</label>
+        <input class="form-input" value="${escHtml(a.command_file)}" oninput="onActionField('${stageId}','${a.id}','command_file',this.value)" placeholder="/tmp/medusa_live_commands.yaml">
+    </div>
+    <div class="form-group">
+        <label class="form-label">Poll Interval <span class="unit">s</span></label>
+        <input class="form-input" type="number" step="0.5" min="0" value="${escHtml(a.poll_interval)}" oninput="onActionField('${stageId}','${a.id}','poll_interval',this.value)" placeholder="2.0">
+    </div>
+</div>
+<div class="form-hint">Runner polls the command file and executes actions appended to it live, until an exit_await_command entry arrives. Skipped in dry-run.</div>`;
+            break;
+        case 'exit_await_command':
+            bodyHtml = '<div class="form-hint" style="padding:0.5rem 0; color:#555;">Ends a live command loop when appended to the command file. As a plan action it is a silent no-op. No parameters.</div>';
             break;
         case 'exchange_atmosphere': {
             const showCycles      = a.method !== 'flush';
@@ -1557,6 +1611,10 @@ function buildActionObject(a) {
         case 'delay':
             obj.duration = a.duration;
             break;
+        case 'await_command':
+            if (a.command_file)         obj.command_file  = a.command_file;
+            if (a.poll_interval !== '') obj.poll_interval = Number(a.poll_interval);
+            break;
         case 'exchange_atmosphere':
             obj.vessel = a.vessel;
             obj.method = a.method || 'auto';
@@ -1764,7 +1822,9 @@ function loadFromYamlObject(parsed, filename, fromEditor = false) {
     state.metadata = {
         ...defaults,
         name:           m.name || '',
-        graph_layout:   m.graph_layout || '',
+        // Normalize legacy "config/x.json" paths to bare filenames on load,
+        // so re-saving upgrades the YAML to the new graphs/ convention.
+        graph_layout:   (m.graph_layout || '').split('/').pop(),
         log_file:       m.log_file || '',
         transfer_order: m.transfer_order || 'replicate',
         notes:          m.notes || '',
@@ -1852,6 +1912,8 @@ function loadAction(a) {
             return { ...base, message: a.message || '' };
         case 'delay':
             return { ...base, duration: a.duration || '' };
+        case 'await_command':
+            return { ...base, command_file: a.command_file || '', poll_interval: a.poll_interval != null ? String(a.poll_interval) : '' };
         case 'exchange_atmosphere':
             return { ...base, vessel: a.vessel || '', method: a.method || 'auto', cycles: a.cycles != null ? String(a.cycles) : '3', delay: a.delay != null ? String(a.delay) : '5', vacuum_time: a.vacuum_time != null ? String(a.vacuum_time) : '', pump_id: a.pump_id || '', volume_mL: a.volume_mL != null ? String(a.volume_mL) : '', speed: a.speed != null ? String(a.speed) : '', flush_time: a.flush_time != null ? String(a.flush_time) : '' };
         case 'gas_connection':
@@ -2212,6 +2274,118 @@ document.addEventListener('keydown', function(e) {
 });
 
 // ────────────────────────────────────────────────────────────────────────────
+// SCHEMA EDITOR
+// ────────────────────────────────────────────────────────────────────────────
+let schemaCmEditor = null, schemaParseTimer = null;
+
+function setSchemaEditorStatus(type, msg) {
+    const el = document.getElementById('schema-editor-status');
+    el.style.display = msg ? '' : 'none';
+    el.textContent = msg || '';
+    el.className = 'editor-status editor-status-' + type;
+}
+
+async function openSchemaEditor() {
+    try {
+        const res = await fetch('api/schema');
+        const data = await res.json();
+        if (data.error) { showToast('Failed to load schema: ' + data.error, 'error'); return; }
+        document.getElementById('schema-editor-modal').classList.add('active');
+        document.getElementById('schema-path-hint').textContent = data.path || '';
+        if (!schemaCmEditor) {
+            schemaCmEditor = CodeMirror(document.getElementById('schema-editor-cm'), {
+                mode: 'yaml',
+                theme: 'dracula',
+                lineNumbers: true,
+                tabSize: 2,
+                indentWithTabs: false,
+                extraKeys: {
+                    'Ctrl-F': 'findPersistent',
+                    'Ctrl-G': 'findNext',
+                    'Shift-Ctrl-G': 'findPrev',
+                },
+            });
+            schemaCmEditor.on('change', function(cm, change) {
+                if (change.origin === 'setValue') return;
+                setSchemaEditorStatus('dirty', 'editing…');
+                clearTimeout(schemaParseTimer);
+                schemaParseTimer = setTimeout(() => validateSchemaText(cm.getValue()), 600);
+            });
+        }
+        schemaCmEditor.setValue(data.content);
+        setSchemaEditorStatus('ok', 'valid');
+        setTimeout(() => schemaCmEditor.refresh(), 50);
+    } catch (e) {
+        showToast('Failed to load schema: ' + e.message, 'error');
+    }
+}
+
+function closeSchemaEditor() { closeModal('schema-editor-modal'); }
+
+function validateSchemaText(text) {
+    try {
+        const parsed = jsyaml.load(text);
+        if (!parsed || typeof parsed !== 'object') {
+            setSchemaEditorStatus('error', 'Not a YAML mapping');
+            return false;
+        }
+        setSchemaEditorStatus('ok', 'valid');
+        return true;
+    } catch (err) {
+        setSchemaEditorStatus('error', 'Syntax error: ' + err.message);
+        return false;
+    }
+}
+
+async function saveSchema() {
+    if (!schemaCmEditor) return;
+    clearTimeout(schemaParseTimer);
+    const text = schemaCmEditor.getValue();
+    if (!validateSchemaText(text)) { showToast('Fix schema errors before saving', 'error'); return; }
+    try {
+        const res = await fetch('api/schema', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ content: text }),
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) { showToast('Save failed: ' + (data.error || res.status), 'error'); return; }
+        // The schema is injected server-side, so reload the page to apply it —
+        // stash the current experiment so no work is lost.
+        try {
+            sessionStorage.setItem('medusa_yaml_restore', JSON.stringify({
+                yaml: cmEditor ? cmEditor.getValue() : '',
+                file: currentOpenFile,
+            }));
+        } catch (e) { /* stash is best-effort */ }
+        location.reload();
+    } catch (e) {
+        showToast('Save failed: ' + e.message, 'error');
+    }
+}
+
+function restoreAfterSchemaReload() {
+    let stash = null;
+    try {
+        stash = sessionStorage.getItem('medusa_yaml_restore');
+        sessionStorage.removeItem('medusa_yaml_restore');
+    } catch (e) { return; }
+    if (!stash) return;
+    try {
+        const { yaml: yamlText, file } = JSON.parse(stash);
+        if (yamlText && !yamlText.startsWith('# Start editing')) {
+            const parsed = jsyaml.load(yamlText);
+            if (parsed && typeof parsed === 'object') loadFromYamlObject(parsed, file || null);
+        }
+        if (file) currentOpenFile = file;
+        showToast('Schema saved and applied.', 'success');
+    } catch (e) {
+        console.error('Failed to restore experiment after schema reload:', e);
+        showToast('Schema saved, but restoring the experiment failed — reload your YAML.', 'error');
+    }
+}
+
+// ────────────────────────────────────────────────────────────────────────────
 // INIT
 // ────────────────────────────────────────────────────────────────────────────
 loadYamlEditorConfig();
@@ -2222,6 +2396,7 @@ loadMetadataToForm();
 renderStages();
 renderTreatments();
 updateYamlPreview();
+restoreAfterSchemaReload();
 </script>
 </body>
 </html>

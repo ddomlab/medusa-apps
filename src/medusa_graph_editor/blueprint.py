@@ -200,6 +200,26 @@ def create_blueprint(config_path=None, definitions_path=None):
         definitions = load_device_definitions(bp.definitions_path)
         return jsonify(definitions)
     
+    @bp.route('/api/schema', methods=['GET', 'PUT'])
+    def schema():
+        """Read or overwrite the device definitions schema (raw JSON text)."""
+        path = Path(bp.definitions_path) if bp.definitions_path else _DEFAULT_SCHEMA_PATH
+
+        if request.method == 'GET':
+            return jsonify({'content': path.read_text(), 'path': str(path)})
+
+        data = request.get_json()
+        if not data or 'content' not in data:
+            return jsonify({"error": "No schema content provided"}), 400
+        try:
+            parsed = json.loads(data['content'])
+        except json.JSONDecodeError as e:
+            return jsonify({"error": f"Invalid JSON: {e}"}), 400
+        if not isinstance(parsed, dict):
+            return jsonify({"error": "Schema must be a JSON object"}), 400
+        path.write_text(data['content'])
+        return jsonify({"ok": True})
+
     @bp.route('/api/edge-types')
     def get_edge_types():
         """Return edge type definitions."""

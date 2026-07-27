@@ -11,6 +11,7 @@ from flask import Flask, redirect
 from medusa_graph_editor import create_blueprint
 from medusa_yaml_editor import create_blueprint as create_yaml_blueprint
 from medusa_file_management import create_blueprint as create_files_blueprint
+from medusa_live_control import create_blueprint as create_live_blueprint
 
 app = Flask(__name__)
 app.secret_key = 'dev-secret-key-change-in-production'
@@ -29,6 +30,10 @@ app.register_blueprint(yaml_bp, url_prefix='/yaml-editor')
 files_bp = create_files_blueprint(config_path='config.yaml')
 app.register_blueprint(files_bp, url_prefix='/files')
 
+# Live control (proxies /control commands to MEDUSA device)
+live_bp = create_live_blueprint(config_path='config.yaml')
+app.register_blueprint(live_bp, url_prefix='/live-control')
+
 
 @app.route('/')
 def index():
@@ -40,4 +45,5 @@ if __name__ == '__main__':
     print("Starting MEDUSA editors...")
     print("  Graph editor: http://localhost:5000/graph-editor/")
     print("  YAML editor:  http://localhost:5000/yaml-editor/")
+    print("  Live control: http://localhost:5000/live-control/")
     app.run(debug=True, port=5000)

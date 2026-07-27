@@ -162,6 +162,11 @@
         .editor-status-ok    { border-color: #28a745; color: #28a745; }
         .editor-status-error { border-color: #dc3545; color: #dc3545; }
         .editor-status-dirty { border-color: #ffc107; color: #b38600; }
+        .schema-modal { max-width: 950px; width: 92%; height: 85vh; max-height: 85vh; display: flex; flex-direction: column; overflow: hidden; }
+        .schema-modal .modal-body { flex: 1; padding: 0; overflow: hidden; display: flex; flex-direction: column; background: #282a36; }
+        #schema-editor-cm { flex: 1; overflow: hidden; }
+        #schema-editor-cm .CodeMirror { height: 100%; font-family: "Roboto Mono", monospace; font-size: 0.8rem; line-height: 1.6; border: none; }
+        .schema-path-hint { font-size: 0.7rem; color: #888; margin-right: auto; align-self: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .CodeMirror-dialog { background: #1e2030; color: #f8f8f2; border-top: 2px solid #555; padding: 0.4rem 0.75rem; font-family: "Roboto Mono", monospace; font-size: 0.8rem; }
         .CodeMirror-dialog input { background: #44475a; color: #f8f8f2; border: 1px solid #6272a4; padding: 0.2em 0.5em; font-family: "Roboto Mono", monospace; font-size: 0.8rem; outline: none; }
     </style>
@@ -179,6 +184,7 @@
             <div class="file-input-wrapper"><button class="btn"><span>📂</span> Load</button><input type="file" id="load-file" accept=".json"></div>
             <button class="btn" onclick="exportGraph()"><span>💾</span> Export</button>
             <button class="btn" onclick="validateGraph()"><span>✓</span> Validate</button>
+            <button class="btn" onclick="openSchemaEditor()" title="Edit the device definitions schema (schema.json)"><span>⚙️</span> Schema</button>
         </div>
     </header>
     <main class="main-container">
@@ -261,6 +267,25 @@
     <div class="modal-overlay" id="connection-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title" id="connection-modal-title">Connection Details</h3><button class="modal-close" onclick="closeModal('connection-modal')">&times;</button></div><div class="modal-body" id="connection-modal-body"></div><div class="modal-footer"><button class="btn" onclick="closeModal('connection-modal')">Close</button></div></div></div>
     <div class="modal-overlay" id="ports-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title" id="ports-modal-title">Port Manager</h3><button class="modal-close" onclick="closeModal('ports-modal')">&times;</button></div><div class="modal-body" id="ports-modal-body"></div><div class="modal-footer"><button class="btn" onclick="closeModal('ports-modal')">Done</button></div></div></div>
     <div class="modal-overlay" id="relay-pair-modal"><div class="modal"><div class="modal-header"><h3 class="modal-title" id="relay-pair-modal-title">New Relay Pair</h3><button class="modal-close" onclick="closeModal('relay-pair-modal')">&times;</button></div><div class="modal-body" id="relay-pair-modal-body"></div><div class="modal-footer"><button class="btn" onclick="closeModal('relay-pair-modal')">Cancel</button><button class="btn btn-primary" onclick="saveRelayPair()">Save</button></div></div></div>
+    <div class="modal-overlay" id="schema-editor-modal">
+        <div class="modal schema-modal">
+            <div class="modal-header">
+                <h3 class="modal-title">⚙️ Edit Schema (schema.json)</h3>
+                <div style="display:flex; align-items:center; gap:0.6rem;">
+                    <span id="schema-editor-status" class="editor-status" style="display:none;"></span>
+                    <button class="modal-close" onclick="closeModal('schema-editor-modal')">&times;</button>
+                </div>
+            </div>
+            <div class="modal-body">
+                <div id="schema-editor-cm"></div>
+            </div>
+            <div class="modal-footer">
+                <span class="schema-path-hint" id="schema-path-hint"></span>
+                <button class="btn" onclick="closeModal('schema-editor-modal')">Cancel</button>
+                <button class="btn btn-primary" onclick="saveSchema()">💾 Save &amp; Apply</button>
+            </div>
+        </div>
+    </div>
     <div class="modal-overlay" id="validation-modal"><div class="modal" style="max-width:600px"><div class="modal-header"><h3 class="modal-title">Validation Results</h3><button class="modal-close" onclick="closeModal('validation-modal')">&times;</button></div><div class="modal-body" id="validation-modal-body"></div><div class="modal-footer"><button class="btn btn-primary" onclick="closeModal('validation-modal')">OK</button></div></div></div>
     <div class="modal-overlay" id="file-browser-modal">
         <div class="modal" style="max-width:600px">
@@ -798,20 +823,18 @@
             closeModal('batch-modal'); renderNodesList(); updateGraph(); showToast('Added ' + added + ' vessels', 'success');
         }
         // ===== FILE BROWSER FUNCTIONS =====
-        // API Structure:
-        // GET /api/files -> list directories
-        // GET /api/files/{dir} -> list files in directory  
-        // GET /api/files/{dir}/{filename}?as_json=true -> get file content
-        // PUT /api/files/{dir}/{filename} -> save file
-        // DELETE /api/files/{dir}/{filename} -> delete file
-        
+        // Talks to the medusa_file_management blueprint (mounted at /files),
+        // which proxies the device file API (see SERVER_FILE_API.md).
+        // Graphs live in the 'graphs' managed directory on the device.
+
         let availableDirectories = [];
-        
+
         async function openFileBrowser() {
             document.getElementById('file-browser-modal').classList.add('active');
             currentFilePath = '';
             updateCurrentFileInfo();
             await loadDirectories();
+            if (availableDirectories.includes('graphs')) await loadFileList('graphs');
         }
         function updateCurrentFileInfo() {
             const container = document.getElementById('current-file-info');
@@ -1135,6 +1158,76 @@
                 .catch(() => showToast('Copy failed', 'error'));
         }
         function showToast(msg, type = 'info') { const c = document.getElementById('toast-container'), t = document.createElement('div'); t.className = 'toast toast-' + type; const icon = type === 'error' ? ICONS.error : type === 'warning' ? ICONS.warning : ICONS.info; t.innerHTML = icon + '<span>' + msg + '</span>'; c.appendChild(t); setTimeout(() => { t.style.animation = 'slideIn 0.3s ease reverse'; setTimeout(() => t.remove(), 300); }, 4000); }
+        // ===== SCHEMA EDITOR (edit device definitions schema.json) =====
+        let schemaCmEditor = null, schemaParseTimer = null;
+        function setSchemaEditorStatus(type, msg) {
+            const el = document.getElementById('schema-editor-status');
+            el.style.display = msg ? '' : 'none';
+            el.textContent = msg || '';
+            el.className = 'editor-status editor-status-' + type;
+        }
+        async function openSchemaEditor() {
+            try {
+                const res = await fetch('api/schema');
+                const data = await res.json();
+                if (data.error) { showToast('Failed to load schema: ' + data.error, 'error'); return; }
+                document.getElementById('schema-editor-modal').classList.add('active');
+                document.getElementById('schema-path-hint').textContent = data.path || '';
+                if (!schemaCmEditor) {
+                    schemaCmEditor = CodeMirror(document.getElementById('schema-editor-cm'), {
+                        mode: { name: 'javascript', json: true },
+                        theme: 'dracula',
+                        lineNumbers: true,
+                        lineWrapping: false,
+                        tabSize: 2,
+                        indentWithTabs: false,
+                        extraKeys: {
+                            'Ctrl-F': 'findPersistent',
+                            'Ctrl-G': 'findNext',
+                            'Shift-Ctrl-G': 'findPrev',
+                        },
+                    });
+                    schemaCmEditor.on('change', (cm, change) => {
+                        if (change.origin === 'setValue') return;
+                        setSchemaEditorStatus('dirty', 'editing…');
+                        clearTimeout(schemaParseTimer);
+                        schemaParseTimer = setTimeout(() => validateSchemaText(cm.getValue()), 600);
+                    });
+                }
+                schemaCmEditor.setValue(data.content);
+                setSchemaEditorStatus('ok', 'valid');
+                setTimeout(() => schemaCmEditor.refresh(), 50);
+            } catch (e) { showToast('Failed to load schema: ' + e.message, 'error'); }
+        }
+        function validateSchemaText(text) {
+            let parsed;
+            try { parsed = JSON.parse(text); }
+            catch (err) { setSchemaEditorStatus('error', 'Syntax error: ' + err.message); return false; }
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { setSchemaEditorStatus('error', 'Root must be an object'); return false; }
+            const badDev = Object.entries(parsed).find(([type, def]) => !def || typeof def !== 'object' || !def.category);
+            if (badDev) { setSchemaEditorStatus('error', '"' + badDev[0] + '" needs a "category"'); return false; }
+            setSchemaEditorStatus('ok', 'valid');
+            return true;
+        }
+        async function saveSchema() {
+            if (!schemaCmEditor) return;
+            clearTimeout(schemaParseTimer);
+            const text = schemaCmEditor.getValue();
+            if (!validateSchemaText(text)) { showToast('Fix schema errors before saving', 'error'); return; }
+            try {
+                const res = await fetch('api/schema', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ content: text }),
+                });
+                const data = await res.json();
+                if (!res.ok || data.error) { showToast('Save failed: ' + (data.error || res.status), 'error'); return; }
+                await loadDefinitions();
+                renderDevicePalette();
+                closeModal('schema-editor-modal');
+                showToast('Schema saved and applied', 'success');
+            } catch (e) { showToast('Save failed: ' + e.message, 'error'); }
+        }
     </script>
 </body>
 </html>
