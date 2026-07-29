@@ -47,8 +47,12 @@ def create_blueprint(config_path=None):
     bp.config_path = config_path
 
     _schema_path = Path(__file__).parent / 'schema.yaml'
+    _default_schema_path = Path(__file__).parent / 'schema.default.yaml'
 
     def _load_schema_json():
+        # create _schema_path from _default_schema_path if it doesn't exist
+        if not _schema_path.exists() and _default_schema_path.exists():
+            _schema_path.write_text(_default_schema_path.read_text())
         with open(_schema_path) as f:
             return json.dumps(yaml.safe_load(f))
 

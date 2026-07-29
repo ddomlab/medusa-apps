@@ -27,12 +27,16 @@ def load_config(config_path):
     return config
 
 
-_DEFAULT_SCHEMA_PATH = Path(__file__).parent / 'schema.json'
-
+_SCHEMA_PATH = Path(__file__).parent / 'schema.json'
+_DEFAULT_SCHEMA_PATH = Path(__file__).parent / 'schema.default.json'
 
 def load_device_definitions(definitions_path):
     """Load device definitions from JSON file."""
-    path = Path(definitions_path) if definitions_path else _DEFAULT_SCHEMA_PATH
+    # If _SCHEMA_PATH does not exist, copy from _DEFAULT_SCHEMA_PATH
+    if not _SCHEMA_PATH.exists() and _DEFAULT_SCHEMA_PATH.exists():
+        _SCHEMA_PATH.write_text(_DEFAULT_SCHEMA_PATH.read_text())
+    # Use the provided definitions_path as override if given, otherwise use _SCHEMA_PATH
+    path = Path(definitions_path) if definitions_path else _SCHEMA_PATH
     with open(path, 'r') as f:
         return json.load(f)
 
@@ -203,7 +207,7 @@ def create_blueprint(config_path=None, definitions_path=None):
     @bp.route('/api/schema', methods=['GET', 'PUT'])
     def schema():
         """Read or overwrite the device definitions schema (raw JSON text)."""
-        path = Path(bp.definitions_path) if bp.definitions_path else _DEFAULT_SCHEMA_PATH
+        path = Path(bp.definitions_path) if bp.definitions_path else _SCHEMA_PATH
 
         if request.method == 'GET':
             return jsonify({'content': path.read_text(), 'path': str(path)})
