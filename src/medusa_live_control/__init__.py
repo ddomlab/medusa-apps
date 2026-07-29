@@ -17,4 +17,4 @@ __version__ = "0.1.0"
 
 from .blueprint import create_blueprint
 
-__all__ = ['create_blueprint', '__version__']
+__all__ = ["create_blueprint", "__version__"]

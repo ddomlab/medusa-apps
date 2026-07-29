@@ -180,14 +180,14 @@ app.register_blueprint(
 @app.route('/api/graph', methods=['POST'])
 def receive_graph():
     graph_data = request.get_json()
-    
+
     # Process the graph...
     nodes = graph_data.get('nodes', [])
     links = graph_data.get('links', [])
-    
+
     # Save, validate, or apply configuration
     save_graph_to_file(graph_data)
-    
+
     return jsonify({
         "status": "ok",
         "message": f"Received {len(nodes)} nodes and {len(links)} links"

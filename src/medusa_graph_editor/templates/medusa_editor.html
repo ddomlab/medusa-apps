@@ -331,7 +331,7 @@
             // Add keyboard shortcut for Ctrl+S
             document.addEventListener('keydown', handleKeyboardShortcut);
         });
-        
+
         function handleKeyboardShortcut(e) {
             // Ctrl+S or Cmd+S
             if ((e.ctrlKey || e.metaKey) && e.key === 's') {
@@ -339,7 +339,7 @@
                 handleCtrlS();
             }
         }
-        
+
         function handleCtrlS() {
             // Flush any pending (debounced) JSON edits before saving
             if (activeView === 'json' && jsonCmEditor && jsonParseTimer) {
@@ -351,7 +351,7 @@
                 showToast('Nothing to save', 'warning');
                 return;
             }
-            
+
             // If editing an existing file, save to it
             if (currentOpenFile) {
                 saveToCurrentFile();
@@ -360,7 +360,7 @@
                 openFileBrowser();
             }
         }
-        
+
         async function loadDefinitions() {
             try {
                 const [devRes, edgeRes] = await Promise.all([fetch('api/device-definitions'), fetch('api/edge-types')]);
@@ -877,16 +877,16 @@
         async function loadDirectories() {
             const listEl = document.getElementById('file-list');
             listEl.innerHTML = '<div class="empty-state"><p class="empty-state-text">Loading...</p></div>';
-            
+
             try {
                 const res = await fetch('/files/directories');
                 const data = await res.json();
-                
+
                 if (data.error) {
                     listEl.innerHTML = `<div class="empty-state"><p class="empty-state-text" style="color:#dc3545">${data.error}</p></div>`;
                     return;
                 }
-                
+
                 availableDirectories = data.directories || [];
                 currentFilePath = '';
                 renderBreadcrumb('');
@@ -898,16 +898,16 @@
         async function loadFileList(directory) {
             const listEl = document.getElementById('file-list');
             listEl.innerHTML = '<div class="empty-state"><p class="empty-state-text">Loading...</p></div>';
-            
+
             try {
                 const res = await fetch('/files/list/' + encodeURIComponent(directory) + '?pattern=*.json');
                 const data = await res.json();
-                
+
                 if (data.error) {
                     listEl.innerHTML = `<div class="empty-state"><p class="empty-state-text" style="color:#dc3545">${data.error}</p></div>`;
                     return;
                 }
-                
+
                 currentFilePath = directory;
                 renderBreadcrumb(directory);
                 renderFileList(data.files || [], directory);
@@ -917,15 +917,15 @@
         }
         function renderBreadcrumb(path) {
             const bc = document.getElementById('file-breadcrumb');
-            
+
             if (!path) {
                 bc.innerHTML = `<span class="breadcrumb-current">📁 Directories</span>`;
                 return;
             }
-            
+
             const parts = path.split('/').filter(p => p);
             let html = `<span class="breadcrumb-item" onclick="loadDirectories()">📁 Directories</span>`;
-            
+
             let accumulated = '';
             parts.forEach((part, i) => {
                 accumulated += (accumulated ? '/' : '') + part;
@@ -937,17 +937,17 @@
                     html += `<span class="breadcrumb-item" onclick="loadFileList('${accumulated}')">${part}</span>`;
                 }
             });
-            
+
             bc.innerHTML = html;
         }
         function renderDirectoryList(directories) {
             const listEl = document.getElementById('file-list');
-            
+
             if (!directories || directories.length === 0) {
                 listEl.innerHTML = '<div class="empty-state"><p class="empty-state-text">No directories available</p></div>';
                 return;
             }
-            
+
             let html = '';
             directories.forEach(dir => {
                 html += `<div class="file-item" onclick="loadFileList('${dir}')">
@@ -957,24 +957,24 @@
                     </div>
                 </div>`;
             });
-            
+
             listEl.innerHTML = html;
         }
         function renderFileList(files, directory) {
             const listEl = document.getElementById('file-list');
-            
+
             if (!files || files.length === 0) {
                 listEl.innerHTML = '<div class="empty-state"><p class="empty-state-text">No JSON files found</p></div>';
                 return;
             }
-            
+
             // Files are just strings (filenames)
             files.sort((a, b) => a.localeCompare(b));
-            
+
             let html = '';
             files.forEach(filename => {
                 const fullPath = directory + '/' + filename;
-                
+
                 html += `<div class="file-item">
                     <div class="file-item-info" onclick="openFile('${fullPath}')">
                         <span class="file-item-icon">📄</span>
@@ -986,7 +986,7 @@
                     </div>
                 </div>`;
             });
-            
+
             listEl.innerHTML = html;
         }
         async function openFile(filepath) {
@@ -994,17 +994,17 @@
                 showToast('Loading ' + filepath.split('/').pop() + '...', 'info');
                 const res = await fetch('/files/get/' + encodeURIComponent(filepath));
                 const data = await res.json();
-                
+
                 if (data.error) {
                     showToast(data.error, 'error');
                     return;
                 }
-                
+
                 // data.content contains the graph JSON
                 const content = data.content || data;
                 graphData = { nodes: content.nodes || [], links: content.links || [], relay_pairs: content.relay_pairs || [] };
                 currentOpenFile = filepath;
-                
+
                 renderNodesList();
                 renderLinksList();
                 renderRelayPairsList();
@@ -1018,7 +1018,7 @@
         }
         async function confirmDelete(filepath) {
             if (!confirm(`Delete "${filepath.split('/').pop()}"?\n\nThis cannot be undone.`)) return;
-            
+
             try {
                 const res = await fetch('/files/delete', {
                     method: 'POST',
@@ -1026,7 +1026,7 @@
                     body: JSON.stringify({ filepath })
                 });
                 const data = await res.json();
-                
+
                 if (data.error) {
                     showToast(data.error, 'error');
                 } else {
@@ -1060,7 +1060,7 @@
                 return;
             }
             if (!filename.endsWith('.json')) filename += '.json';
-            
+
             // Need a directory - use current or prompt
             if (!currentFilePath) {
                 if (availableDirectories.length === 0) {
@@ -1071,7 +1071,7 @@
                 currentFilePath = availableDirectories.includes('graphs') ? 'graphs' : availableDirectories[0];
                 showToast(`Saving to ${currentFilePath}/`, 'info');
             }
-            
+
             const fullPath = currentFilePath + '/' + filename;
             await saveFileAs(fullPath);
         }
@@ -1080,7 +1080,7 @@
                 showToast('Nothing to save', 'warning');
                 return;
             }
-            
+
             try {
                 const res = await fetch('/files/save', {
                     method: 'POST',
@@ -1091,7 +1091,7 @@
                     })
                 });
                 const data = await res.json();
-                
+
                 if (data.error) {
                     showToast(data.error, 'error');
                 } else {
