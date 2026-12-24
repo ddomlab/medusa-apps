@@ -46,6 +46,9 @@ Documentation = "https://github.com/your-org/medusa-apps#readme"
 where = ["src"]
 include = ["medusa_graph_editor*", "medusa_file_management*", "medusa_yaml_editor*", "medusa_live_control*"]
 
+[tool.ruff]
+line-length = 110
+
 [tool.setuptools.package-data]
 medusa_graph_editor = ["templates/*.html", "static/*"]
 medusa_yaml_editor = ["templates/*.html", "schema.yaml"]
