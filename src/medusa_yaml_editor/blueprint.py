@@ -8,21 +8,11 @@ from flask import Blueprint, render_template, request, jsonify, send_file
 import tempfile
 import os
 import json
-from pathlib import Path
 import yaml
 
+from medusa_apps.config import load_config, save_schema, schema_path
 
-def _load_config(config_path):
-    config = {
-        "device_url": None,
-        "device_name": "Device",
-        "home_url": "/",
-    }
-    if config_path and Path(config_path).exists():
-        with open(config_path, "r") as f:
-            file_config = yaml.safe_load(f) or {}
-            config.update(file_config)
-    return config
+SCHEMA = "yaml_editor.yaml"
 
 
 def create_blueprint(config_path=None):
@@ -46,27 +36,21 @@ def create_blueprint(config_path=None):
 
     bp.config_path = config_path
 
-    _schema_path = Path(__file__).parent / "schema.yaml"
-    _default_schema_path = Path(__file__).parent / "schema.default.yaml"
-
     def _load_schema_json():
-        # create _schema_path from _default_schema_path if it doesn't exist
-        if not _schema_path.exists() and _default_schema_path.exists():
-            _schema_path.write_text(_default_schema_path.read_text())
-        with open(_schema_path) as f:
-            return json.dumps(yaml.safe_load(f))
+        return json.dumps(yaml.safe_load(schema_path(config_path, SCHEMA).read_text()))
 
     @bp.route("/")
     def index():
         """Main YAML editor interface."""
-        config = _load_config(bp.config_path)
+        config = load_config(bp.config_path)
         return render_template("medusa_yaml_editor.html", schema_json=_load_schema_json(), config=config)
 
     @bp.route("/api/schema", methods=["GET", "PUT"])
     def schema():
         """Read or overwrite the editor schema (raw YAML text)."""
         if request.method == "GET":
-            return jsonify({"content": _schema_path.read_text(), "path": str(_schema_path)})
+            path = schema_path(config_path, SCHEMA)
+            return jsonify({"content": path.read_text(), "path": str(path)})
 
         data = request.get_json()
         if not data or "content" not in data:
@@ -77,13 +61,13 @@ def create_blueprint(config_path=None):
             return jsonify({"error": f"Invalid YAML: {e}"}), 400
         if not isinstance(parsed, dict):
             return jsonify({"error": "Schema must be a YAML mapping"}), 400
-        _schema_path.write_text(data["content"])
+        save_schema(config_path, SCHEMA, data["content"])
         return jsonify({"ok": True})
 
     @bp.route("/api/config")
     def get_config():
         """Return current configuration (for client-side use)."""
-        config = _load_config(bp.config_path)
+        config = load_config(bp.config_path)
         return jsonify(
             {
                 "device_url": config.get("device_url"),

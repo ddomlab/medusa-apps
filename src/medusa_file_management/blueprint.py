@@ -7,27 +7,9 @@ Shared by medusa_graph_editor and medusa_yaml_editor.
 
 from flask import Blueprint, request, jsonify
 import requests
-from urllib.parse import urlparse
-from pathlib import Path
 import yaml
 
-
-def _load_config(config_path):
-    config = {"device_url": None}
-    if config_path and Path(config_path).exists():
-        with open(config_path, "r") as f:
-            file_config = yaml.safe_load(f) or {}
-            config.update(file_config)
-    return config
-
-
-def _get_device_base_url(config_path):
-    """Extract base URL (scheme://host:port) from device_url in config."""
-    device_url = _load_config(config_path).get("device_url")
-    if not device_url:
-        return None
-    parsed = urlparse(device_url)
-    return f"{parsed.scheme}://{parsed.netloc}"
+from medusa_apps.config import server_base_url
 
 
 def create_blueprint(config_path=None):
@@ -35,7 +17,7 @@ def create_blueprint(config_path=None):
     Create the MEDUSA File Management blueprint.
 
     Args:
-        config_path: Path to config.yaml containing device_url.
+        config_path: Path to config.yaml containing server_url.
 
     Routes (all relative to the registered url_prefix):
         GET  /directories            — list available directories on device
@@ -50,7 +32,7 @@ def create_blueprint(config_path=None):
     @bp.route("/health", methods=["GET"])
     def health():
         """Simple liveness check — confirms the blueprint is registered."""
-        base_url = _get_device_base_url(bp.config_path)
+        base_url = server_base_url(bp.config_path)
         return jsonify(
             {
                 "status": "ok",
@@ -63,7 +45,7 @@ def create_blueprint(config_path=None):
     def list_directories():
         # return jsonify({"error": "Not implemented yet"}), 501
         """List available directories on the device."""
-        base_url = _get_device_base_url(bp.config_path)
+        base_url = server_base_url(bp.config_path)
         if not base_url:
             return jsonify({"error": "No device URL configured"}), 400
         try:
@@ -87,7 +69,7 @@ def create_blueprint(config_path=None):
     @bp.route("/list/", methods=["GET"], defaults={"directory": ""})
     def list_files(directory):
         """List files in a directory on the device."""
-        base_url = _get_device_base_url(bp.config_path)
+        base_url = server_base_url(bp.config_path)
         if not base_url:
             return jsonify({"error": "No device URL configured"}), 400
         pattern = request.args.get("pattern", "*.json")
@@ -113,7 +95,7 @@ def create_blueprint(config_path=None):
     @bp.route("/get/<path:filepath>", methods=["GET"])
     def get_file(filepath):
         """Fetch a file from the device as JSON."""
-        base_url = _get_device_base_url(bp.config_path)
+        base_url = server_base_url(bp.config_path)
         if not base_url:
             return jsonify({"error": "No device URL configured"}), 400
         try:
@@ -145,7 +127,7 @@ def create_blueprint(config_path=None):
     @bp.route("/save", methods=["POST"])
     def save_file():
         """Save content to a file path on the device. YAML files are written as YAML text; others as JSON."""
-        base_url = _get_device_base_url(bp.config_path)
+        base_url = server_base_url(bp.config_path)
         if not base_url:
             return jsonify({"error": "No device URL configured"}), 400
         data = request.get_json()
@@ -177,7 +159,7 @@ def create_blueprint(config_path=None):
     @bp.route("/delete", methods=["POST"])
     def delete_file():
         """Delete a file on the device."""
-        base_url = _get_device_base_url(bp.config_path)
+        base_url = server_base_url(bp.config_path)
         if not base_url:
             return jsonify({"error": "No device URL configured"}), 400
         data = request.get_json()

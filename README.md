@@ -37,40 +37,46 @@ if __name__ == '__main__':
     app.run()
 ```
 
-### Standalone testing
+### On their own
+
+The apps can run separately from medusa-server, on the same device or another
+one. They reach the server only over HTTP, so this device needs neither the
+server's code nor its files.
 
 ```bash
-# Copy and edit config
-cp config.yaml.example config.yaml
-
-# Run standalone server
-python run_standalone.py
+mkdir -p ~/medusa-apps-data
+cp config.yaml.example ~/medusa-apps-data/config.yml   # then set server_url and home_url
+export MEDUSA_APPS_HOME=~/medusa-apps-data
+uv run medusa-apps
 ```
 
-Open http://localhost:5000/graph-editor/
+| Address | App |
+|---|---|
+| `/graph/` | Graph editor |
+| `/program/` | YAML editor |
+| `/live/` | Live control |
+
+`--config`, `--host` and `--port` override the defaults. In medusa-server's
+config, set `apps_url` to this device so its home page links here.
+
+There is no login: anyone who can open the apps can change files on the device
+and start runs. Only listen on a network you trust.
 
 ## Configuration
 
-Create a `config.yaml` file:
-
-```yaml
-# URL to POST graph configuration to
-device_url: "http://localhost:5001/api/graph"
-
-# Display name for the device (shown on "Send to" button)
-device_name: "MEDUSA-01"
-
-# Home URL - where the logo links to
-home_url: "/"
-```
+Inside medusa-server the apps read the server's own config file. On their own
+they read `$MEDUSA_APPS_HOME/config.yml`, or `config.yaml` in the current folder.
+See [config.yaml.example](config.yaml.example).
 
 ### Configuration Options
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `device_url` | URL to POST graph JSON to | `null` (button disabled) |
+| `server_url` | Address of medusa-server. Only its host and port are used. The old name `device_url` still works | `null` (device files disabled) |
 | `device_name` | Display name for target device | `"Device"` |
 | `home_url` | URL the logo links to | `"/"` |
+| `apps_home` | Folder for schemas edited in the browser (`schemas/`). Without it, `$MEDUSA_APPS_HOME` is used, and without that, edits are saved inside the package | |
+| `host`, `port` | Where `medusa-apps` listens | `127.0.0.1`, `5002` |
 
 ## API Endpoints
 
@@ -89,7 +95,7 @@ All endpoints are relative to the blueprint's URL prefix.
 
 ## Send to Device
 
-When `device_url` is configured, clicking "Send to Device" will:
+When `server_url` is configured, clicking "Send to Device" will:
 
 1. POST the graph JSON to the configured URL
 2. Display success/error message based on response

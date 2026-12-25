@@ -1,13 +1,16 @@
-# MEDUSA Graph Editor Configuration
-# Copy this file and modify for your setup
+# Settings for running the apps on their own with the `medusa-apps` command.
+# Copy to $MEDUSA_APPS_HOME/config.yml and edit.
+# (Inside medusa-server, the apps use the server's config file instead.)
 
-# URL to POST graph configuration to
-# The graph JSON will be sent as a POST request body
-device_url: "http://localhost:5001/api/graph"
+# Address of medusa-server
+server_url: "http://localhost:5000"
 
-# Display name for the device (shown on the "Send to" button)
-device_name: "MEDUSA-01"
+# Where the logo links to: medusa-server's home page, as seen from a browser
+home_url: "http://localhost:5000/"
 
-# Home URL - where the logo links to
-# Set this to your main server's index page
-home_url: "/"
+# Display name for the device
+device_name: "MEDUSA"
+
+# Where the apps listen. Use 0.0.0.0 to accept other computers; there is no login.
+host: 127.0.0.1
+port: 5002
