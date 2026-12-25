@@ -2,7 +2,7 @@
 MEDUSA Live Control Blueprint
 
 Provides a Flask Blueprint for composing and sending live commands to a
-running experiment. Actions are defined by the yaml editor's schema.yaml
+running experiment. Actions are defined by the yaml editor's schema
 (single source of truth for action types); commands are relayed to the
 device's /control/command endpoint, which appends them to the command file
 polled by the runner's await_command loop.
@@ -10,35 +10,10 @@ polled by the runner's await_command loop.
 
 from flask import Blueprint, render_template, request, jsonify
 import json
-from pathlib import Path
-from urllib.parse import urlparse
 import requests
 import yaml
 
-
-def _load_config(config_path):
-    config = {
-        "device_url": None,
-        "device_name": "Device",
-        "home_url": "/",
-        # yaml_file passed to /control/start when launching a live-only
-        # session (a program that just enters await_command).
-        "live_control_yaml": "../config/live_control.yaml",
-    }
-    if config_path and Path(config_path).exists():
-        with open(config_path, "r") as f:
-            file_config = yaml.safe_load(f) or {}
-            config.update(file_config)
-    return config
-
-
-def _get_device_base_url(config_path):
-    """Extract base URL (scheme://host:port) from device_url in config."""
-    device_url = _load_config(config_path).get("device_url")
-    if not device_url:
-        return None
-    parsed = urlparse(device_url)
-    return f"{parsed.scheme}://{parsed.netloc}"
+from medusa_apps.config import load_config, schema_path, server_base_url
 
 
 def _proxy(base_url, method, path, **kwargs):
@@ -84,22 +59,19 @@ def create_blueprint(config_path=None):
     bp.config_path = config_path
 
     # Action definitions come from the yaml editor's schema — one source of truth.
-    _schema_path = Path(__file__).parent.parent / "medusa_yaml_editor" / "schema.yaml"
-
     def _load_schema_json():
-        with open(_schema_path) as f:
-            return json.dumps(yaml.safe_load(f))
+        return json.dumps(yaml.safe_load(schema_path(config_path, "yaml_editor.yaml").read_text()))
 
     @bp.route("/")
     def index():
         """Main live control interface."""
-        config = _load_config(bp.config_path)
+        config = load_config(bp.config_path)
         return render_template("medusa_live_control.html", schema_json=_load_schema_json(), config=config)
 
     @bp.route("/api/config")
     def get_config():
         """Return current configuration (for client-side use)."""
-        config = _load_config(bp.config_path)
+        config = load_config(bp.config_path)
         return jsonify(
             {
                 "device_url": config.get("device_url"),
@@ -111,7 +83,7 @@ def create_blueprint(config_path=None):
     @bp.route("/api/status")
     def status():
         """Relay the device's experiment status."""
-        base_url = _get_device_base_url(bp.config_path)
+        base_url = server_base_url(bp.config_path)
         if not base_url:
             return jsonify({"error": "No device URL configured"}), 400
         return _proxy(base_url, "GET", "/control/status")
@@ -119,7 +91,7 @@ def create_blueprint(config_path=None):
     @bp.route("/api/graph")
     def graph():
         """Relay the vessel node names from the device's in-use machine graph."""
-        base_url = _get_device_base_url(bp.config_path)
+        base_url = server_base_url(bp.config_path)
         if not base_url:
             return jsonify({"error": "No device URL configured"}), 400
         return _proxy(base_url, "GET", "/control/graph")
@@ -127,7 +99,7 @@ def create_blueprint(config_path=None):
     @bp.route("/api/graph_files")
     def graph_files():
         """List machine graph files available on the device, for picking a graph_override."""
-        base_url = _get_device_base_url(bp.config_path)
+        base_url = server_base_url(bp.config_path)
         if not base_url:
             return jsonify({"error": "No device URL configured"}), 400
         return _proxy(base_url, "GET", "/api/files/graphs", params={"pattern": "*.json"})
@@ -135,13 +107,12 @@ def create_blueprint(config_path=None):
     @bp.route("/api/start", methods=["POST"])
     def start():
         """Launch the live-only session (a program that just enters await_command)."""
-        base_url = _get_device_base_url(bp.config_path)
+        base_url = server_base_url(bp.config_path)
         if not base_url:
             return jsonify({"error": "No device URL configured"}), 400
         data = request.get_json(silent=True) or {}
-        config = _load_config(bp.config_path)
         payload = {
-            "yaml_file": config.get("live_control_yaml", "../config/live_control.yaml"),
+            "live_session": True,  # the server knows which program that is
             "graph_override": data.get("graph_override", ""),
         }
         return _proxy(base_url, "POST", "/control/start", json=payload)
@@ -149,7 +120,7 @@ def create_blueprint(config_path=None):
     @bp.route("/api/command", methods=["GET", "POST"])
     def command():
         """Relay live commands to / from the device's command file."""
-        base_url = _get_device_base_url(bp.config_path)
+        base_url = server_base_url(bp.config_path)
         if not base_url:
             return jsonify({"error": "No device URL configured"}), 400
         if request.method == "GET":

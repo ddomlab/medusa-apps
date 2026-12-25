@@ -8,38 +8,11 @@ from flask import Blueprint, render_template, request, jsonify, send_file
 import json
 from pathlib import Path
 import tempfile
-import yaml
+
+from medusa_apps.config import load_config, save_schema, schema_path
 
 
-def load_config(config_path):
-    """Load configuration from YAML file."""
-    config = {
-        "device_url": None,
-        "device_name": "Device",
-        "home_url": "/",
-    }
-
-    if config_path and Path(config_path).exists():
-        with open(config_path, "r") as f:
-            file_config = yaml.safe_load(f) or {}
-            config.update(file_config)
-
-    return config
-
-
-_SCHEMA_PATH = Path(__file__).parent / "schema.json"
-_DEFAULT_SCHEMA_PATH = Path(__file__).parent / "schema.default.json"
-
-
-def load_device_definitions(definitions_path):
-    """Load device definitions from JSON file."""
-    # If _SCHEMA_PATH does not exist, copy from _DEFAULT_SCHEMA_PATH
-    if not _SCHEMA_PATH.exists() and _DEFAULT_SCHEMA_PATH.exists():
-        _SCHEMA_PATH.write_text(_DEFAULT_SCHEMA_PATH.read_text())
-    # Use the provided definitions_path as override if given, otherwise use _SCHEMA_PATH
-    path = Path(definitions_path) if definitions_path else _SCHEMA_PATH
-    with open(path, "r") as f:
-        return json.load(f)
+SCHEMA = "graph_editor.json"
 
 
 # Edge type definitions
@@ -76,7 +49,7 @@ def create_blueprint(config_path=None, definitions_path=None):
         Flask Blueprint
 
     Config file (config.yaml) options:
-        device_url: URL to POST graph JSON to (e.g., "http://localhost:5001/api/graph")
+        server_url: Address of the MEDUSA server (e.g., "http://localhost:5000")
         device_name: Display name for the device (e.g., "MEDUSA-01")
         home_url: URL for the home link (default: "/")
     """
@@ -89,9 +62,15 @@ def create_blueprint(config_path=None, definitions_path=None):
         static_url_path="/static",
     )
 
+    def definitions_file():
+        return Path(definitions_path) if definitions_path else schema_path(config_path, SCHEMA)
+
+    def load_device_definitions():
+        return json.loads(definitions_file().read_text())
+
     # Store config in blueprint
     bp.editor_config = load_config(config_path)
-    bp.device_definitions = load_device_definitions(definitions_path)
+    bp.device_definitions = load_device_definitions()
     bp.config_path = config_path
     bp.definitions_path = definitions_path
 
@@ -110,7 +89,7 @@ def create_blueprint(config_path=None, definitions_path=None):
             errors = []
             warnings = []
 
-            definitions = load_device_definitions(bp.definitions_path)
+            definitions = load_device_definitions()
             nodes = {n["name"]: n for n in data.get("nodes", [])}
             links = data.get("links", [])
 
@@ -187,15 +166,14 @@ def create_blueprint(config_path=None, definitions_path=None):
     @bp.route("/api/device-definitions")
     def get_device_definitions():
         """Return device type definitions."""
-        definitions = load_device_definitions(bp.definitions_path)
+        definitions = load_device_definitions()
         return jsonify(definitions)
 
     @bp.route("/api/schema", methods=["GET", "PUT"])
     def schema():
         """Read or overwrite the device definitions schema (raw JSON text)."""
-        path = Path(bp.definitions_path) if bp.definitions_path else _SCHEMA_PATH
-
         if request.method == "GET":
+            path = definitions_file()
             return jsonify({"content": path.read_text(), "path": str(path)})
 
         data = request.get_json()
@@ -207,7 +185,10 @@ def create_blueprint(config_path=None, definitions_path=None):
             return jsonify({"error": f"Invalid JSON: {e}"}), 400
         if not isinstance(parsed, dict):
             return jsonify({"error": "Schema must be a JSON object"}), 400
-        path.write_text(data["content"])
+        if definitions_path:
+            Path(definitions_path).write_text(data["content"])
+        else:
+            save_schema(config_path, SCHEMA, data["content"])
         return jsonify({"ok": True})
 
     @bp.route("/api/edge-types")
