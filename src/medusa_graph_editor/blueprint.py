@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import tempfile
 
-from medusa_apps.config import load_config, save_schema, schema_path
+from medusa_apps.config import eln_dialog, load_config, save_schema, schema_path
 
 
 SCHEMA = "graph_editor.json"
@@ -79,7 +79,12 @@ def create_blueprint(config_path=None, definitions_path=None):
         """Main editor interface."""
         # Reload config on each request for hot-reload during development
         config = load_config(bp.config_path)
-        return render_template("medusa_editor.html", config=config, home_url=config.get("home_url", "/"))
+        return render_template(
+            "medusa_editor.html",
+            config=config,
+            home_url=config.get("home_url", "/"),
+            eln_dialog=eln_dialog(),
+        )
 
     @bp.route("/api/validate-graph", methods=["POST"])
     def validate_graph():

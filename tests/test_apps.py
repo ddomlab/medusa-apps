@@ -77,6 +77,24 @@ def test_requests_reach_the_server(client, medusa_server):
     ]
 
 
+def test_eln_requests_reach_the_server(client, medusa_server):
+    assert client.get("/eln/experiments?q=x").json == {"files": ["a.json"]}
+    client.post("/eln/experiments/7/import?want=graph")
+    client.post("/eln/experiments/7/uploads", json={"files": []})
+    assert medusa_server.requests == [
+        ("GET", "/eln/experiments", None),
+        ("POST", "/eln/experiments/7/import", None),
+        ("POST", "/eln/experiments/7/uploads", {"files": []}),
+    ]
+    assert client.post("/eln/experiments/7/delete").status_code == 404
+
+
+@pytest.mark.parametrize("path", ["/graph/", "/program/"])
+def test_editors_have_the_eln_dialog(client, path):
+    page = client.get(path).text
+    assert 'id="eln-btn"' in page and 'id="eln-modal"' in page
+
+
 @pytest.mark.parametrize(
     "page, name, content",
     [("graph", "graph_editor.json", '{"Valve": {}}'), ("program", "yaml_editor.yaml", "actions: {new: 1}\n")],

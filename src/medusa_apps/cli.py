@@ -9,6 +9,7 @@ from pathlib import Path
 
 from flask import Flask, redirect
 
+from medusa_eln import create_blueprint as create_eln_blueprint
 from medusa_file_management import create_blueprint as create_files_blueprint
 from medusa_graph_editor import create_blueprint as create_graph_blueprint
 from medusa_live_control import create_blueprint as create_live_blueprint
@@ -34,6 +35,7 @@ def create_app(config_path=None):
     app.register_blueprint(create_yaml_blueprint(config_path=config_path), url_prefix="/program")
     app.register_blueprint(create_live_blueprint(config_path=config_path), url_prefix="/live")
     app.register_blueprint(create_files_blueprint(config_path=config_path), url_prefix="/files")
+    app.register_blueprint(create_eln_blueprint(config_path=config_path), url_prefix="/eln")
 
     @app.route("/")
     def index():

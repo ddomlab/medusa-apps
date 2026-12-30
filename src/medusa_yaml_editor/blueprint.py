@@ -10,7 +10,7 @@ import os
 import json
 import yaml
 
-from medusa_apps.config import load_config, save_schema, schema_path
+from medusa_apps.config import eln_dialog, load_config, save_schema, schema_path
 
 SCHEMA = "yaml_editor.yaml"
 
@@ -43,7 +43,12 @@ def create_blueprint(config_path=None):
     def index():
         """Main YAML editor interface."""
         config = load_config(bp.config_path)
-        return render_template("medusa_yaml_editor.html", schema_json=_load_schema_json(), config=config)
+        return render_template(
+            "medusa_yaml_editor.html",
+            schema_json=_load_schema_json(),
+            config=config,
+            eln_dialog=eln_dialog(),
+        )
 
     @bp.route("/api/schema", methods=["GET", "PUT"])
     def schema():

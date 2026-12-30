@@ -48,12 +48,13 @@ Documentation = "https://github.com/your-org/medusa-apps#readme"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["medusa_apps*", "medusa_graph_editor*", "medusa_file_management*", "medusa_yaml_editor*", "medusa_live_control*"]
+include = ["medusa_apps*", "medusa_graph_editor*", "medusa_file_management*", "medusa_yaml_editor*", "medusa_live_control*", "medusa_eln*"]
 
 [tool.ruff]
 line-length = 110
 
 [tool.setuptools.package-data]
+medusa_apps = ["*.html"]
 medusa_graph_editor = ["templates/*.html", "static/*"]
 medusa_yaml_editor = ["templates/*.html", "schema.yaml"]
 medusa_live_control = ["templates/*.html"]

@@ -224,6 +224,7 @@
     </a>
     <div class="header-actions">
         <button class="btn btn-success" onclick="openFileBrowser()" id="device-btn"><span>🖥️</span> Open from / Send to <span id="device-name">Device</span></button>
+        <button class="btn" onclick="openElnDialog()" id="eln-btn"><span>📓</span> ELN</button>
         <button class="btn" onclick="document.getElementById('load-file').click()"><span>📂</span> Load YAML</button>
         <input type="file" id="load-file" accept=".yaml,.yml" style="position:absolute;left:-9999px;width:0;height:0;overflow:hidden;">
         <button class="btn" onclick="saveYaml()"><span>💾</span> Save YAML</button>
@@ -389,6 +390,9 @@
         </div>
     </div>
 </div>
+
+<!-- ================================================================== ELN MODAL -->
+{{ eln_dialog | safe }}
 
 <!-- ================================================================== SCRIPT -->
 <script>
@@ -2189,6 +2193,38 @@ async function saveFileAs(filepath) {
         }
     } catch (e) { showToast('Save failed: ' + e.message, 'error'); }
 }
+
+// ────────────────────────────────────────────────────────────────────────────
+// ELN (the dialog is medusa_apps/eln_dialog.html)
+// ────────────────────────────────────────────────────────────────────────────
+window.elnEditor = {
+    want: 'program',
+    isEmpty: () => !state.metadata.name && !state.stages.length && !state.treatments.length,
+
+    // The program, and the graph it names, because an import needs both.
+    async files() {
+        // Typed YAML is applied after a pause. Apply it now, so none is left out.
+        if (cmEditor) onEditorChange(cmEditor.getValue());
+        if (document.getElementById('editor-status').classList.contains('editor-status-error')) {
+            throw new Error('Fix the YAML error before uploading.');
+        }
+        const graph = _graphLayoutFilename();
+        if (!graph) throw new Error('Select a graph layout before uploading. It is uploaded with the program.');
+        const res = await fetch('/files/get/graphs/' + encodeURIComponent(graph));
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(`Could not read the graph layout ${graph}: ${data.error ?? res.status}`);
+        const program = jsyaml.dump(buildYamlObject(), { lineWidth: -1, noRefs: true, sortKeys: false });
+        return [
+            { name: (state.metadata.name || 'experiment').replace(/[^a-z0-9_\-\.]/gi, '_') + '.yaml', content: program },
+            { name: graph, content: JSON.stringify(data.content ?? data, null, 2) },
+        ];
+    },
+
+    async open(result) {
+        await loadGraphFiles();
+        await openFile('programs/' + result.yaml_file);
+    },
+};
 
 // ────────────────────────────────────────────────────────────────────────────
 // COLLAPSE / EXPAND ALL
