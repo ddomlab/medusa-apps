@@ -103,6 +103,19 @@ When `server_url` is configured, clicking "Send to Device" will:
 
 Expected response: HTTP 2xx for success, any other status treated as error.
 
+## Open from / Send to ELN
+
+The **ELN** button in both editors searches the lab's elabFTW notebook. The
+server makes the requests with its own key, so uploads appear under that key's
+account.
+
+- **Open from ELN** saves the experiment's program and graph on the device and
+  opens the program, or in the graph editor saves and opens only the graph.
+- **Upload to ELN** attaches the open program and the graph it names, or the open
+  graph. It never replaces an attachment.
+
+This needs a medusa-server with `POST /eln/experiments/<id>/uploads`.
+
 ## Open from Device (File Browser)
 
 The "Open from Device" button provides a file browser to:

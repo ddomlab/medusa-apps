@@ -181,6 +181,7 @@
         </a>
         <div class="header-actions">
             <button class="btn btn-success" onclick="openFileBrowser()" id="device-btn"><span>🖥️</span> Open from / Send to <span id="device-name">Device</span></button>
+            <button class="btn" onclick="openElnDialog()" id="eln-btn"><span>📓</span> ELN</button>
             <div class="file-input-wrapper"><button class="btn"><span>📂</span> Load</button><input type="file" id="load-file" accept=".json"></div>
             <button class="btn" onclick="exportGraph()"><span>💾</span> Export</button>
             <button class="btn" onclick="validateGraph()"><span>✓</span> Validate</button>
@@ -309,6 +310,7 @@
             </div>
         </div>
     </div>
+    {{ eln_dialog | safe }}
     <div class="toast-container" id="toast-container"></div>
     <script>
         const ICONS = {
@@ -1109,6 +1111,23 @@
                 showToast('Save failed: ' + e.message, 'error');
             }
         }
+        // ===== ELN (the dialog is medusa_apps/eln_dialog.html) =====
+        window.elnEditor = {
+            want: 'graph',
+            isEmpty: () => graphData.nodes.length === 0,
+            files() {
+                // Flush any pending (debounced) JSON edits first
+                if (activeView === 'json' && jsonCmEditor && jsonParseTimer) {
+                    clearTimeout(jsonParseTimer);
+                    jsonParseTimer = null;
+                    onJsonEditorChange(jsonCmEditor.getValue());
+                }
+                if (graphData.nodes.length === 0) throw new Error('There is no graph to upload.');
+                const name = (currentOpenFile ?? 'layout.json').split('/').pop();
+                return [{ name, content: JSON.stringify({ nodes: graphData.nodes, links: graphData.links }, null, 2) }];
+            },
+            open: (result) => openFile('graphs/' + result.graph_file),
+        };
         // ===== JSON EDITOR (view/edit graph JSON directly) =====
         let jsonCmEditor = null, updatingFromJsonEditor = false, jsonParseTimer = null;
         function initJsonEditor() {

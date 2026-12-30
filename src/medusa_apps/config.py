@@ -22,6 +22,11 @@ _PACKAGED_SCHEMAS = {
 }
 
 
+def eln_dialog():
+    """HTML of the ELN dialog, which both editors put in their page."""
+    return (Path(__file__).parent / "eln_dialog.html").read_text(encoding="utf-8")
+
+
 def load_config(config_path):
     """Read the config file, filling in defaults. A missing file gives the defaults."""
     config = {"device_name": "Device", "home_url": "/"}

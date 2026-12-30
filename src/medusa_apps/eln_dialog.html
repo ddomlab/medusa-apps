@@ -1,0 +1,155 @@
+<!-- "Open from / Send to ELN", shared by the program and graph editors. It uses their modal and
+     button styles and closeModal(). Each editor sets window.elnEditor (see its script):
+       want     "program" or "graph": what an import opens
+       files()  the open work as [{ name, content }], or throws an Error to show
+       isEmpty()  whether opening something else loses nothing
+       open(result)  opens what the server imported -->
+<div class="modal-overlay" id="eln-modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="eln-modal-title" style="max-width:600px">
+        <div class="modal-header">
+            <h3 class="modal-title" id="eln-modal-title">📓 Open from / Send to ELN</h3>
+            <button class="modal-close" onclick="closeModal('eln-modal')" aria-label="Close">&times;</button>
+        </div>
+        <div class="modal-body">
+            <input type="text" class="form-input" id="eln-search" aria-label="Search ELN experiments"
+                   placeholder="search by title, or enter an ID" autocomplete="off">
+            <div class="file-browser" id="eln-list" style="margin-top:0.75rem;height:260px"></div>
+            <p id="eln-status" role="status" style="font-size:0.8rem;font-weight:700;margin:0.75rem 0 0;min-height:1.2em;white-space:pre-line"></p>
+        </div>
+        <div class="modal-footer">
+            <button class="btn" id="eln-pull" disabled>⇩ Open from ELN</button>
+            <button class="btn btn-primary" id="eln-push" disabled>⇧ Upload to ELN</button>
+        </div>
+    </div>
+</div>
+<script>
+(() => {
+    const URL_BASE = '/eln/experiments';
+    // Names a run gives its own attachments. Uploads avoid them so they are not taken for a run's record.
+    const RUN_NAMES = ['instructions.yaml', 'versions.yaml', 'compiled.yaml', 'graph.json', 'pth.json'];
+    const $ = (id) => document.getElementById('eln-' + id);
+    let selected = null, busy = false, search = null, timer = null;
+
+    function status(message, color = '') {
+        $('status').textContent = message;
+        $('status').style.color = color;
+    }
+
+    function update() {
+        $('search').disabled = busy;
+        $('pull').disabled = $('push').disabled = busy || selected === null;
+        for (const row of $('list').children) {
+            const chosen = selected !== null && row.dataset.id === String(selected.id);
+            row.style.background = chosen ? '#000' : '#fff';
+            row.style.color = chosen ? '#fff' : '';
+            row.setAttribute('aria-pressed', chosen);
+        }
+    }
+
+    function note(message) {
+        const div = document.createElement('div');
+        div.className = 'empty-state';
+        div.textContent = message;
+        $('list').replaceChildren(div);
+    }
+
+    async function ask(path, options) {
+        const response = await fetch(URL_BASE + path, options);
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
+        return data;
+    }
+
+    async function list() {
+        search?.abort();
+        const mine = search = new AbortController();
+        const query = $('search').value.trim();
+        selected = null;
+        note('Loading experiments…');
+        update();
+        let items;
+        try {
+            const data = await ask(query ? `?q=${encodeURIComponent(query)}` : '', { signal: mine.signal });
+            items = Array.isArray(data) ? data : (data.results ?? []);
+        } catch (e) {
+            if (!mine.signal.aborted) note('Failed to load experiments: ' + e.message);
+            return;
+        }
+        if (mine.signal.aborted) return;
+        // An ID may not turn up in a text search, so always offer it directly.
+        if (/^\d+$/.test(query) && !items.some((x) => String(x.id) === query)) {
+            items = [{ id: Number(query), title: '(use this ID)' }, ...items];
+        }
+        if (!items.length) return note('No matches');
+        $('list').replaceChildren(...items.map((experiment) => {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'file-item';
+            row.dataset.id = experiment.id;
+            row.style.cssText = 'width:100%;border-width:0 0 1px;font:inherit;font-size:0.875rem;text-align:left;transition:none';
+            row.textContent = `${experiment.id} - ${experiment.title ?? ''}`;
+            row.onclick = () => { if (!busy) { selected = experiment; status(''); update(); } };
+            return row;
+        }));
+        update();
+    }
+
+    async function run(message, action) {
+        busy = true;
+        status(message);
+        update();
+        try {
+            await action(selected.id);
+        } catch (e) {
+            status(e.message, '#dc3545');
+        }
+        busy = false;
+        update();
+    }
+
+    $('pull').onclick = () => {
+        if (!window.elnEditor.isEmpty() && !confirm('Open files from the ELN? Unsaved changes will be lost.')) return;
+        run('Importing…', async (id) => {
+            const query = window.elnEditor.want === 'graph' ? '?want=graph' : '';
+            const result = await ask(`/${id}/import${query}`, { method: 'POST' });
+            await window.elnEditor.open(result);
+            const missing = result.missing_nodes ?? [];
+            if (missing.length) {
+                status(`⚠ Opened, but the graph lacks nodes this program uses: ${missing.join(', ')}`, '#b38600');
+            } else {
+                closeModal('eln-modal');
+            }
+        });
+    };
+
+    $('push').onclick = () => run('Uploading…', async (id) => {
+        const files = (await window.elnEditor.files()).map(({ name, content }) => ({
+            name: RUN_NAMES.includes(name.toLowerCase()) ? `editor_${name}` : name,
+            content,
+        }));
+        const result = await ask(`/${id}/uploads`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ files }),
+        });
+        let message = `✓ Uploaded ${result.uploaded.join(' and ')} to experiment ${id}.`;
+        if (result.run_files.length) {
+            message += `\n⚠ A run already attached ${result.run_files.join(' and ')}. Importing this experiment opens the run's files, not these.`;
+        }
+        status(message, result.run_files.length ? '#b38600' : '#28a745');
+    });
+
+    $('search').addEventListener('input', () => {
+        clearTimeout(timer);
+        timer = setTimeout(list, 350);
+    });
+    $('modal').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal('eln-modal'); });
+
+    window.openElnDialog = () => {
+        $('modal').classList.add('active');
+        status('');
+        $('search').focus();
+        list();
+    };
+})();
+</script>
